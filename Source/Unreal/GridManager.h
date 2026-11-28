@@ -30,6 +30,17 @@ struct FGridCoverCell
 	TWeakObjectPtr<AActor> Owner;
 };
 
+/** Part of a cover cell for collisions: an axis-aligned box on the ground plane (world XY) and that part's cover. */
+struct FCoverSlab
+{
+	FVector2D Min = FVector2D::ZeroVector;
+	FVector2D Max = FVector2D::ZeroVector;
+	ECoverType Type = ECoverType::None;
+	bool bFullHeight = false;
+
+	bool Contains(const FVector& P) const { return P.X >= Min.X && P.X <= Max.X && P.Y >= Min.Y && P.Y <= Max.Y; }
+};
+
 /** The cover a target has against one attacker. */
 struct FCoverResult
 {
@@ -223,6 +234,15 @@ public:
 	 * the grid's ground.
 	 */
 	bool IsGrenadeArcClear(const FVector& Start, const FVector& End, float ArcHeight) const;
+
+	/**
+	 * GDD §7, §16: what a wall-like cover cell (walls, windows, low walls, bales) fills, for grenade and bullet
+	 * collisions: a slab along the piece (UCoverData::GetGrenadeSlabHalfThickness), plus an arm towards each wall of
+	 * the same kind that meets it at a right angle (a corner or T junction keeps both walls). A run's end at a
+	 * junction stops at the crossing wall's far face, as the wall meshes do. Returns how many boxes it wrote (0 for
+	 * no cover, solid blocks and trees, which callers handle themselves).
+	 */
+	int32 GetCoverSlabs(FIntPoint Cell, FCoverSlab (&OutSlabs)[3]) const;
 
 	virtual void Tick(float DeltaSeconds) override;
 

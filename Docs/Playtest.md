@@ -36,7 +36,9 @@ New Google Cloud accounts usually get free trial credit. **Stop the VM after eac
 ### Once: set up Google Cloud (about 30 minutes)
 
 1. Create a Google Cloud account at <https://console.cloud.google.com>, create a project (note its
-   **project ID**, e.g. `squad-playtest-123456`) and turn on billing for it.
+   **project ID**, e.g. `squad-playtest-123456`) and turn on billing for it. A free-trial account can't run
+   Windows VMs: activate the full (paid) account first (Billing → *Activate full account*); unused trial
+   credit still applies.
 2. Install the Google Cloud CLI for Windows (<https://cloud.google.com/sdk/docs/install>), then in a new
    PowerShell: `gcloud auth login`.
 3. Run the setup with your project ID. It creates the buckets, IP, firewall rule and VM, and writes

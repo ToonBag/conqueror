@@ -228,11 +228,54 @@ float UBallisticsSubsystem::CoverBlockT(const AGridManager& Grid, FIntPoint Cell
 	const UCoverData* CoverData = Grid.GetCoverData();
 	const FVector Centre = Grid.CellToWorld(Cell);
 	const float GroundZ = Grid.GetActorLocation().Z;
+	const float H0 = A.Z - GroundZ;
+	const float DH = Seg.Z;
 
-	// Horizontal extent of the piece inside the cell: whole cell (solid blocks), a trunk (trees) or a slab along
-	// the piece (walls, windows, bales), matching the grenade collision (GridManager::IsGrenadeArcClear).
-	float T0 = TIn, T1 = TOut;
-	if (Cover->Type == ECoverType::Tree && !Cover->bFillsCell)
+	// Vertical: the first point in [T0, T1] whose height a piece of this type blocks. Heights where blocking can
+	// start are the entry point and the type's height thresholds.
+	auto FirstBlock = [&](float T0, float T1, ECoverType Type, bool bFullHeight)
+	{
+		auto Blocks = [&](float T) { return CoverData->BlocksGrenade(Type, bFullHeight, H0 + DH * T); };
+		if (Blocks(T0))
+		{
+			return T0;
+		}
+		float Thresholds[2] = { -1.f, -1.f };
+		switch (Type)
+		{
+		case ECoverType::Soft:    Thresholds[0] = CoverData->HayBaleHeight; break;
+		case ECoverType::LowWall: Thresholds[0] = CoverData->LowWallHeight; break;
+		case ECoverType::Window:  Thresholds[0] = CoverData->WindowSillHeight; Thresholds[1] = CoverData->WindowTopHeight; break;
+		case ECoverType::Tree:    Thresholds[0] = CoverData->TreeGrenadeBlockHeight; break;
+		default: break;
+		}
+		float Best = -1.f;
+		if (FMath::Abs(DH) > KINDA_SMALL_NUMBER)
+		{
+			for (const float Th : Thresholds)
+			{
+				if (Th < 0.f)
+				{
+					continue;
+				}
+				const float T = (Th - H0) / DH;
+				const float Probe = FMath::Min(T + 1e-4f, T1);
+				if (T >= T0 && T <= T1 && Blocks(Probe) && (Best < 0.f || T < Best))
+				{
+					Best = T;
+				}
+			}
+		}
+		return Best;
+	};
+
+	// Horizontal extent of the piece inside the cell: whole cell (solid blocks), a trunk (trees) or the slabs of a
+	// wall-like piece, a corner's crossing wall included (AGridManager::GetCoverSlabs, shared with grenades).
+	if (Cover->bFillsCell)
+	{
+		return FirstBlock(TIn, TOut, Cover->Type, Cover->bBlocksLineOfSight);
+	}
+	if (Cover->Type == ECoverType::Tree)
 	{
 		const float R = GetData()->TreeTrunkRadius;
 		const FVector2D F(A.X - Centre.X, A.Y - Centre.Y);
@@ -246,57 +289,31 @@ float UBallisticsSubsystem::CoverBlockT(const AGridManager& Grid, FIntPoint Cell
 			return -1.f;
 		}
 		const float Sq = FMath::Sqrt(Disc);
-		T0 = FMath::Max(TIn, (-B - Sq) / (2.f * Aq));
-		T1 = FMath::Min(TOut, (-B + Sq) / (2.f * Aq));
+		const float T0 = FMath::Max(TIn, (-B - Sq) / (2.f * Aq));
+		const float T1 = FMath::Min(TOut, (-B + Sq) / (2.f * Aq));
+		return T0 > T1 ? -1.f : FirstBlock(T0, T1, Cover->Type, Cover->bBlocksLineOfSight);
+	}
+	FCoverSlab Slabs[3];
+	const int32 NumSlabs = Grid.GetCoverSlabs(Cell, Slabs);
+	float Best = -1.f;
+	for (int32 S = 0; S < NumSlabs; ++S)
+	{
+		float X0, X1, Y0, Y1;
+		if (!LinearRange(A.X, Seg.X, Slabs[S].Min.X, Slabs[S].Max.X, TIn, TOut, X0, X1)
+			|| !LinearRange(A.Y, Seg.Y, Slabs[S].Min.Y, Slabs[S].Max.Y, TIn, TOut, Y0, Y1))
+		{
+			continue;
+		}
+		const float T0 = FMath::Max(X0, Y0);
+		const float T1 = FMath::Min(X1, Y1);
 		if (T0 > T1)
 		{
-			return -1.f;
+			continue;
 		}
-	}
-	else if (!Cover->bFillsCell)
-	{
-		const float Half = UCoverData::GetGrenadeSlabHalfThickness(Cover->Type) * Grid.CellSize / 100.f;
-		const float V0 = Cover->bRunsAlongX ? A.Y - Centre.Y : A.X - Centre.X;
-		const float DV = Cover->bRunsAlongX ? Seg.Y : Seg.X;
-		if (!LinearRange(V0, DV, -Half, Half, TIn, TOut, T0, T1))
+		const float T = FirstBlock(T0, T1, Slabs[S].Type, Slabs[S].bFullHeight);
+		if (T >= 0.f && (Best < 0.f || T < Best))
 		{
-			return -1.f;
-		}
-	}
-
-	// Vertical: the first point in [T0, T1] whose height the piece blocks. Heights where blocking can start are
-	// the entry point and the type's height thresholds.
-	const float H0 = A.Z - GroundZ;
-	const float DH = Seg.Z;
-	auto Blocks = [&](float T) { return CoverData->BlocksGrenade(Cover->Type, Cover->bBlocksLineOfSight, H0 + DH * T); };
-	if (Blocks(T0))
-	{
-		return T0;
-	}
-	float Thresholds[2] = { -1.f, -1.f };
-	switch (Cover->Type)
-	{
-	case ECoverType::Soft:    Thresholds[0] = CoverData->HayBaleHeight; break;
-	case ECoverType::LowWall: Thresholds[0] = CoverData->LowWallHeight; break;
-	case ECoverType::Window:  Thresholds[0] = CoverData->WindowSillHeight; Thresholds[1] = CoverData->WindowTopHeight; break;
-	case ECoverType::Tree:    Thresholds[0] = CoverData->TreeGrenadeBlockHeight; break;
-	default: break;
-	}
-	float Best = -1.f;
-	if (FMath::Abs(DH) > KINDA_SMALL_NUMBER)
-	{
-		for (const float Th : Thresholds)
-		{
-			if (Th < 0.f)
-			{
-				continue;
-			}
-			const float T = (Th - H0) / DH;
-			const float Probe = FMath::Min(T + 1e-4f, T1);
-			if (T >= T0 && T <= T1 && Blocks(Probe) && (Best < 0.f || T < Best))
-			{
-				Best = T;
-			}
+			Best = T;
 		}
 	}
 	return Best;

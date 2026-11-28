@@ -470,6 +470,53 @@ bool ASquadPlayerController::HandleMinimapMouse()
 	return SquadHUD->IsOverMinimap(Mouse);
 }
 
+void ASquadPlayerController::NudgeGrenadePointOutOfWall(FVector& Point) const
+{
+	// The cursor ray can meet the floor under a wall (pointing at its foot). Carry on along the ray, away from the
+	// camera, to the floor just past the wall, where the grenade can land.
+	FVector Origin, Dir;
+	if (!Grid || !DeprojectMousePositionToWorld(Origin, Dir))
+	{
+		return;
+	}
+	const FVector Step = FVector(Dir.X, Dir.Y, 0.f).GetSafeNormal() * 5.f;
+	if (Step.IsNearlyZero())
+	{
+		return;
+	}
+	auto InsideWall = [this](const FVector& P)
+	{
+		FIntPoint Cell;
+		if (!Grid->WorldToCell(P, Cell))
+		{
+			return false;
+		}
+		FCoverSlab Slabs[3];
+		const int32 Num = Grid->GetCoverSlabs(Cell, Slabs);
+		for (int32 S = 0; S < Num; ++S)
+		{
+			if (Slabs[S].Contains(P))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	if (!InsideWall(Point))
+	{
+		return;
+	}
+	FVector P = Point;
+	for (int32 I = 0; I < 30 && InsideWall(P); ++I) // At most 1.5 m: past a corner's two slabs.
+	{
+		P += Step;
+	}
+	if (!InsideWall(P))
+	{
+		Point = P + Step; // A little clear of the wall's face.
+	}
+}
+
 bool ASquadPlayerController::FindFullWallUnderCursor(FIntPoint& OutCell, float& OutDistance) const
 {
 	// Full walls and window walls are 2.6 m tall (the wall meshes; gameplay heights are on the grid).
@@ -540,10 +587,22 @@ void ASquadPlayerController::HandleMouse()
 	ASoldier* HitSoldier = bHit ? Cast<ASoldier>(Hit.GetActor()) : nullptr;
 
 	FIntPoint HoverCell = FIntPoint::ZeroValue;
+	FVector HoverPoint = FVector::ZeroVector; // The exact spot under the cursor (grenades land on it, GDD §7).
 	bool bValidCell = false;
 	if (Grid && bHit)
 	{
-		bValidCell = Grid->WorldToCell(HitSoldier ? HitSoldier->GetActorLocation() : Hit.ImpactPoint, HoverCell);
+		HoverPoint = HitSoldier ? HitSoldier->GetActorLocation() : FVector(Hit.ImpactPoint);
+		bValidCell = Grid->WorldToCell(HoverPoint, HoverCell);
+	}
+	// GDD §7, §13: a grenade goes where the cursor ray meets the floor, through walls: pointing at a wall's face
+	// or top aims at the ground behind it, so the camera angle never stops a throw round a corner.
+	FVector GrenadePoint = HoverPoint;
+	FIntPoint GrenadeCell = HoverCell;
+	bool bValidGrenadeCell = bValidCell;
+	if (bValidGrenadeCell && !HitSoldier)
+	{
+		NudgeGrenadePointOutOfWall(GrenadePoint);
+		bValidGrenadeCell = Grid->WorldToCell(GrenadePoint, GrenadeCell);
 	}
 	// Cover meshes let the mouse trace through, so the ground behind cover can be clicked. A full wall is too tall
 	// for that: the cursor on its face or top picks the wall's own cell, never the hidden cell behind it.
@@ -553,11 +612,21 @@ void ASquadPlayerController::HandleMouse()
 	{
 		HitSoldier = nullptr;
 		HoverCell = WallCell;
+		HoverPoint = Grid->CellToWorld(WallCell);
 		bValidCell = true;
 	}
+	const bool bGrenadeModifier = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
 	if (Grid)
 	{
-		Grid->SetHoveredCell(bValidCell, HoverCell);
+		// Alt held (grenade): highlight the cell the grenade would land in.
+		if (bGrenadeModifier)
+		{
+			Grid->SetHoveredCell(bValidGrenadeCell, GrenadeCell);
+		}
+		else
+		{
+			Grid->SetHoveredCell(bValidCell, HoverCell);
+		}
 	}
 	ASoldier* const ClickedSoldier = HitSoldier; // Includes corpses (they can be dragged).
 	if (HitSoldier && HitSoldier->IsDead())
@@ -622,9 +691,9 @@ void ASquadPlayerController::HandleMouse()
 
 	if (bLeft && bAlt)
 	{
-		if (bValidCell)
+		if (bValidGrenadeCell)
 		{
-			IssueGrenade(HoverCell);
+			IssueGrenade(GrenadePoint);
 		}
 	}
 	else if (bLeft && bShift)
@@ -877,16 +946,16 @@ void ASquadPlayerController::IssueAttack(ASoldier* Target)
 	}
 }
 
-void ASquadPlayerController::IssueGrenade(FIntPoint Cell)
+void ASquadPlayerController::IssueGrenade(const FVector& Point)
 {
 	if (!Grid)
 	{
 		return;
 	}
-	// Every selected soldier throws one grenade at the cell (each reports its own "NO GRENADES" / "TOO FAR").
+	// Every selected soldier throws one grenade at the point (each reports its own "NO GRENADES" / "TOO FAR").
 	for (ASoldier* Soldier : Selected)
 	{
-		Soldier->ThrowGrenadeAt(Cell);
+		Soldier->ThrowGrenadeAtPoint(Point);
 	}
 }
 

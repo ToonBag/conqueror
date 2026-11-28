@@ -59,10 +59,11 @@ function Sync-Folder([string]$Source, [string]$Dest) {
 }
 
 function Write-BucketFile([string]$LocalFile, [string]$Dest, [switch]$Public, [switch]$NoCache) {
-    # Public: readable by anyone with the link (not listable). NoCache: always re-read (latest.json).
+    # Public: marks a file friends download by link. On GCS the whole client bucket is readable by link
+    # (not listable) through an IAM binding made by CloudSetup.ps1, so it needs nothing per file.
+    # NoCache: always re-read (latest.json).
     if (Test-IsGcs $Dest) {
         $extra = @()
-        if ($Public) { $extra += "--predefined-acl=publicRead" }
         if ($NoCache) { $extra += "--cache-control=no-cache" }
         Invoke-Gcloud storage cp $LocalFile $Dest @extra --quiet | Out-Null
         return

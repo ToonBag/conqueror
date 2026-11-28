@@ -465,7 +465,7 @@ bool AGridManager::IsGrenadeArcClear(const FVector& Start, const FVector& End, f
 			continue;
 		}
 		const FGridCoverCell* Cover = CoverCells.Find(Cell);
-		if (!Cover || !Data->BlocksGrenade(Cover->Type, Cover->bBlocksLineOfSight, P.Z - GroundZ))
+		if (!Cover)
 		{
 			continue;
 		}
@@ -473,22 +473,106 @@ bool AGridManager::IsGrenadeArcClear(const FVector& Start, const FVector& End, f
 		{
 			continue; // Rubble (GDD §9.4) a soldier stands on: throwing from it or landing on it is fine.
 		}
-		// Solid blocks (vehicles, wells, crate stacks) fill the cell.
-		if (Cover->bFillsCell)
-		{
-			return false;
-		}
 		// Walls, windows and bales are slabs running the length of the cell along the piece, thinner across
 		// it: only the slab stops grenades, so one can drop in right behind a wall or pass a window opening.
-		const FVector Offset = P - CellToWorld(Cell);
-		const float Across = Cover->bRunsAlongX ? Offset.Y : Offset.X;
-		const float HalfThickness = UCoverData::GetGrenadeSlabHalfThickness(Cover->Type) * CellSize / 100.f;
-		if (FMath::Abs(Across) <= HalfThickness)
+		// At a corner the cell also holds the end of the crossing wall (GetCoverSlabs).
+		FCoverSlab Slabs[3];
+		const int32 NumSlabs = GetCoverSlabs(Cell, Slabs);
+		if (NumSlabs == 0)
 		{
-			return false;
+			// Solid blocks (vehicles, wells, crate stacks) and tree canopies fill the cell.
+			if (Data->BlocksGrenade(Cover->Type, Cover->bBlocksLineOfSight, P.Z - GroundZ))
+			{
+				return false;
+			}
+			continue;
+		}
+		for (int32 S = 0; S < NumSlabs; ++S)
+		{
+			if (Slabs[S].Contains(P) && Data->BlocksGrenade(Slabs[S].Type, Slabs[S].bFullHeight, P.Z - GroundZ))
+			{
+				return false;
+			}
 		}
 	}
 	return true;
+}
+
+namespace
+{
+	bool IsJoiningWall(ECoverType Type)
+	{
+		return Type == ECoverType::WallCorner || Type == ECoverType::Window || Type == ECoverType::LowWall;
+	}
+
+	/** Two wall cells that join at a corner: both walls, both full height (wall / window wall) or both low. */
+	bool WallsJoin(const FGridCoverCell& A, const FGridCoverCell& B)
+	{
+		auto Low = [](const FGridCoverCell& C) { return C.Type == ECoverType::LowWall; };
+		return IsJoiningWall(A.Type) && IsJoiningWall(B.Type) && !A.bFillsCell && !B.bFillsCell && !A.bPassable && !B.bPassable
+			&& Low(A) == Low(B);
+	}
+}
+
+int32 AGridManager::GetCoverSlabs(FIntPoint Cell, FCoverSlab (&OutSlabs)[3]) const
+{
+	const FGridCoverCell* Cover = CoverCells.Find(Cell);
+	if (!Cover || Cover->bFillsCell || Cover->Type == ECoverType::Tree || Cover->Type == ECoverType::None)
+	{
+		return 0;
+	}
+	const float Scale = CellSize / 100.f;
+	const float Half = CellSize * 0.5f;
+	const FVector C = CellToWorld(Cell);
+	// Work in (along, across) the piece; swap to world XY at the end.
+	const FIntPoint AlongStep = Cover->bRunsAlongX ? FIntPoint(1, 0) : FIntPoint(0, 1);
+	const FIntPoint AcrossStep = Cover->bRunsAlongX ? FIntPoint(0, 1) : FIntPoint(1, 0);
+	auto MakeSlab = [&](float AlongLo, float AlongHi, float AcrossLo, float AcrossHi, const FGridCoverCell& Of)
+	{
+		FCoverSlab S;
+		S.Type = Of.Type;
+		S.bFullHeight = Of.bBlocksLineOfSight;
+		if (Cover->bRunsAlongX)
+		{
+			S.Min = FVector2D(C.X + AlongLo, C.Y + AcrossLo);
+			S.Max = FVector2D(C.X + AlongHi, C.Y + AcrossHi);
+		}
+		else
+		{
+			S.Min = FVector2D(C.X + AcrossLo, C.Y + AlongLo);
+			S.Max = FVector2D(C.X + AcrossHi, C.Y + AlongHi);
+		}
+		return S;
+	};
+
+	// Arms: a crossing wall on either side whose run ends in (or passes into) this cell.
+	int32 Num = 1;
+	float ArmHalf = 0.f;
+	if (IsJoiningWall(Cover->Type))
+	{
+		for (const int32 Side : { -1, 1 })
+		{
+			const FGridCoverCell* Other = CoverCells.Find(Cell + AcrossStep * Side);
+			if (Other && Other->bRunsAlongX != Cover->bRunsAlongX && WallsJoin(*Cover, *Other))
+			{
+				const float H = UCoverData::GetGrenadeSlabHalfThickness(Other->Type) * Scale;
+				ArmHalf = FMath::Max(ArmHalf, H);
+				OutSlabs[Num++] = Side > 0 ? MakeSlab(-H, H, 0.f, Half, *Other) : MakeSlab(-H, H, -Half, 0.f, *Other);
+			}
+		}
+	}
+
+	// The slab along the piece reaches the cell edge where the run carries on (or ends free); where it ends at a
+	// crossing wall it stops at that wall's far face.
+	auto EndAt = [&](int32 Dir)
+	{
+		const FGridCoverCell* Next = CoverCells.Find(Cell + AlongStep * Dir);
+		const bool bContinues = Next && Next->bRunsAlongX == Cover->bRunsAlongX && !Next->bFillsCell && Next->Type != ECoverType::Tree;
+		return (bContinues || ArmHalf <= 0.f) ? Half : ArmHalf;
+	};
+	const float AcrossHalf = UCoverData::GetGrenadeSlabHalfThickness(Cover->Type) * Scale;
+	OutSlabs[0] = MakeSlab(-EndAt(-1), EndAt(1), -AcrossHalf, AcrossHalf, *Cover);
+	return Num;
 }
 
 bool AGridManager::HasLineOfSight(FIntPoint From, FIntPoint To, float FromHeight, float ToHeight) const

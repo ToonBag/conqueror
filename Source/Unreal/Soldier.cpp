@@ -571,10 +571,103 @@ bool ASoldier::MoveToCellInGroup(FIntPoint Goal, const TMap<const ASoldier*, FIn
 	ClearAttack();
 	bHasFacingOrder = false;
 	BlockedWaitTime = 0.f;
+	RedirectCurrentStep(Goal, NewPath); // Respond at once instead of finishing the current step first.
 	Path = MoveTemp(NewPath);
 	DestinationCell = Goal;
 	ShowMoveMarker(Goal);
 	return true;
+}
+
+namespace
+{
+	/** Length in cells of walking Path starting from Start (diagonal steps count sqrt 2). */
+	float PathLengthCells(FIntPoint Start, const TArray<FIntPoint>& Path, int32 FirstIndex = 0)
+	{
+		float Length = 0.f;
+		FIntPoint Prev = Start;
+		for (int32 i = FirstIndex; i < Path.Num(); ++i)
+		{
+			Length += FVector2D::Distance(FVector2D(Prev), FVector2D(Path[i]));
+			Prev = Path[i];
+		}
+		return Length;
+	}
+
+	/** One grid step From -> To is legal right now for Mover (same rules as ASoldier::TryBeginNextStep). */
+	bool CanStepNow(const AGridManager* Grid, FIntPoint From, FIntPoint To, const ASoldier* Mover)
+	{
+		const FIntPoint D = To - From;
+		if (D == FIntPoint::ZeroValue || FMath::Abs(D.X) > 1 || FMath::Abs(D.Y) > 1)
+		{
+			return false;
+		}
+		auto Free = [Grid, Mover](FIntPoint Cell) { return Grid->IsCellPassable(Cell, Mover) && !Grid->IsCellOccupied(Cell, Mover); };
+		if (!Free(To))
+		{
+			return false;
+		}
+		return D.X == 0 || D.Y == 0 || (Free(FIntPoint(To.X, From.Y)) && Free(FIntPoint(From.X, To.Y)));
+	}
+}
+
+void ASoldier::RedirectCurrentStep(FIntPoint Goal, TArray<FIntPoint>& InOutPath)
+{
+	// A dragger and the soldier it drags move as a pair, cell by cell: they keep finishing the step.
+	if (!bStepping || !Grid || DraggedSoldier.IsValid() || IsBeingDragged())
+	{
+		return;
+	}
+	const FIntPoint A = CurrentCell; // Leaving.
+	const FIntPoint B = StepCell;    // Entering.
+	const FVector2D Here(GetActorLocation());
+	const float CellSize = FMath::Max(Grid->CellSize, 1.f);
+	auto CellsTo = [&](FIntPoint Cell) { return FVector2D::Distance(Here, FVector2D(Grid->CellToWorld(Cell))) / CellSize; };
+
+	// The current plan: finish entering B, then follow InOutPath.
+	float BestCost = CellsTo(B) + PathLengthCells(B, InOutPath);
+	FIntPoint BestFrom = A, BestStep = B;
+	const TArray<FIntPoint>* BestPath = &InOutPath;
+	int32 BestFirst = 0;
+	constexpr float MinGain = 0.05f; // Cells; keeps a near-tie on the current step.
+	auto Consider = [&](float Cost, FIntPoint From, FIntPoint Step, const TArray<FIntPoint>& P, int32 First)
+	{
+		if (Cost < BestCost - MinGain)
+		{
+			BestCost = Cost; BestFrom = From; BestStep = Step; BestPath = &P; BestFirst = First;
+		}
+	};
+
+	// Head straight from here for the route's first cell after B, if it can be stepped into from A.
+	if (InOutPath.Num() > 0 && InOutPath[0] != A && CanStepNow(Grid, A, InOutPath[0], this))
+	{
+		Consider(CellsTo(InOutPath[0]) + PathLengthCells(InOutPath[0], InOutPath, 1), A, InOutPath[0], InOutPath, 1);
+	}
+
+	// Routes that start back at A.
+	TArray<FIntPoint> FromA;
+	if (Goal == A || Grid->FindPath(A, Goal, this, FromA))
+	{
+		// Turn round and walk back into A (A is still ours, so it is free).
+		Consider(CellsTo(A) + PathLengthCells(A, FromA), B, A, FromA, 0);
+		// ...or cut across from here to that route's first cell, if it can be stepped into from B.
+		if (FromA.Num() > 0 && FromA[0] != B && CanStepNow(Grid, B, FromA[0], this))
+		{
+			Consider(CellsTo(FromA[0]) + PathLengthCells(FromA[0], FromA, 1), B, FromA[0], FromA, 1);
+		}
+	}
+
+	if (BestPath == &InOutPath && BestFirst == 0)
+	{
+		return; // Carry on as planned.
+	}
+	TArray<FIntPoint> NewPath;
+	for (int32 i = BestFirst; i < BestPath->Num(); ++i)
+	{
+		NewPath.Add((*BestPath)[i]);
+	}
+	CurrentCell = BestFrom;
+	StepCell = BestStep;
+	InOutPath = MoveTemp(NewPath);
 }
 
 // ------------------------------------------------------------------------------------------------ Squad cohesion
@@ -780,11 +873,23 @@ bool ASoldier::OrderHoldFire(bool bHold)
 
 bool ASoldier::ThrowGrenadeAt(FIntPoint Cell)
 {
+	return Grid && Grid->IsInBounds(Cell) && ThrowGrenadeAtPoint(Grid->CellToWorld(Cell));
+}
+
+bool ASoldier::ThrowGrenadeAtPoint(FVector Target)
+{
+	FIntPoint Cell;
+	if (!Grid || Target.ContainsNaN() || !Grid->WorldToCell(Target, Cell))
+	{
+		return false;
+	}
+	// GDD §7: the grenade lands where it was aimed, anywhere in the cell, on the ground.
+	Target.Z = Grid->CellToWorld(Cell).Z;
 	if (!HasAuthority())
 	{
-		return CanAct() && GrenadeCooldown <= 0.f && !IsThrowingGrenade() && ForwardOrder(ESoldierOrderType::Grenade, Cell);
+		return CanAct() && GrenadeCooldown <= 0.f && !IsThrowingGrenade() && ForwardOrder(ESoldierOrderType::Grenade, Cell, nullptr, 0, Target);
 	}
-	if (!CanAct() || !Grid || !Grid->IsInBounds(Cell) || Cell == CurrentCell || GrenadeCooldown > 0.f || IsThrowingGrenade())
+	if (!CanAct() || Cell == CurrentCell || GrenadeCooldown > 0.f || IsThrowingGrenade())
 	{
 		return false;
 	}
@@ -807,7 +912,7 @@ bool ASoldier::ThrowGrenadeAt(FIntPoint Cell)
 		}
 	}
 	FGrenadeThrow Throw;
-	if (!PlanGrenadeThrow(ThrowFrom, Cell, Throw))
+	if (!PlanGrenadeThrow(ThrowFrom, Target, Throw))
 	{
 		return false;
 	}
@@ -816,6 +921,7 @@ bool ASoldier::ThrowGrenadeAt(FIntPoint Cell)
 	CancelMedkit();
 	CancelBuild();
 	PendingGrenadeCell = Cell;
+	PendingGrenadeTarget = Target;
 	GrenadeWindupRemaining = 0.f;
 	GrenadeFollowThroughRemaining = 0.f;
 	// UpdateGrenadeThrow takes the step back once the current step is done. Standing still there is no step back:
@@ -830,7 +936,7 @@ bool ASoldier::ThrowGrenadeAt(FIntPoint Cell)
 	// It keeps facing the throw while it steps back. With no target it keeps looking the way it threw.
 	if (!AttackTarget.IsValid())
 	{
-		DesiredYaw = (Grid->CellToWorld(Cell) - Grid->CellToWorld(Stand)).Rotation().Yaw;
+		DesiredYaw = (Target - Grid->CellToWorld(Stand)).Rotation().Yaw;
 		bHasFacingOrder = true;
 	}
 	return true;
@@ -842,6 +948,29 @@ void ASoldier::CancelGrenadeThrow()
 	bGrenadeStepBackStarted = false;
 	bThrowAfterStepBack = false;
 	GrenadeWindupRemaining = 0.f;
+}
+
+void ASoldier::FaceRefusedThrow(const FVector& Target)
+{
+	FIntPoint Cell;
+	if (!Grid || Target.ContainsNaN() || !Grid->WorldToCell(Target, Cell))
+	{
+		return;
+	}
+	// Only a throw refused because the cell is out of reach: no turning for "NO GRENADES", dragging, a throw
+	// already under way, or a soldier that can't act. Unlike FaceCell the attack target is kept (it still takes
+	// priority once the soldier stops, UpdateFacing); the move goes on.
+	if (!HasAuthority() || !CanAct() || IsDragging() || IsThrowingGrenade() || Inventory.Grenades <= 0 || Cell == CurrentCell)
+	{
+		return;
+	}
+	const FVector ToCell = Target - GetActorLocation();
+	if (ToCell.SizeSquared2D() < 1.f)
+	{
+		return;
+	}
+	DesiredYaw = ToCell.Rotation().Yaw;
+	bHasFacingOrder = true;
 }
 
 bool ASoldier::FindGrenadeStepBackCell(FIntPoint From, bool bHasPrevious, FIntPoint Previous, FIntPoint Target, FIntPoint& OutCell) const
@@ -889,7 +1018,7 @@ bool ASoldier::FindGrenadeStepBackCell(FIntPoint From, bool bHasPrevious, FIntPo
 	return false;
 }
 
-bool ASoldier::PlanGrenadeThrow(FIntPoint FromCell, FIntPoint Cell, FGrenadeThrow& OutThrow)
+bool ASoldier::PlanGrenadeThrow(FIntPoint FromCell, const FVector& Target, FGrenadeThrow& OutThrow)
 {
 	if (IsDragging())
 	{
@@ -905,7 +1034,7 @@ bool ASoldier::PlanGrenadeThrow(FIntPoint FromCell, FIntPoint Cell, FGrenadeThro
 	// GDD §7: thrown from a cell centre (the cell stepped back to), so the throw is deterministic.
 	const USoldierData* D = GetSoldierData();
 	const FVector Origin = Grid->CellToWorld(FromCell);
-	const FVector Landing = Grid->CellToWorld(Cell);
+	const FVector Landing(Target.X, Target.Y, Origin.Z);
 	if (FVector::Dist2D(Origin, Landing) / UUPerMetre > D->GrenadeMaxThrowRange)
 	{
 		ShowMessage(TEXT("TOO FAR"));
@@ -983,7 +1112,7 @@ void ASoldier::UpdateGrenadeThrow(float DeltaSeconds)
 
 	// Re-plan from where the soldier is now (its stance may have changed during the wind-up).
 	FGrenadeThrow Throw;
-	if (!Grid || PendingGrenadeCell == CurrentCell || !PlanGrenadeThrow(CurrentCell, PendingGrenadeCell, Throw))
+	if (!Grid || PendingGrenadeCell == CurrentCell || !PlanGrenadeThrow(CurrentCell, PendingGrenadeTarget, Throw))
 	{
 		return;
 	}
@@ -1569,6 +1698,7 @@ void ASoldier::WriteNetState()
 	S.GrenadeWindupDuration = GrenadeWindupDuration;
 	S.GrenadeFollowThroughRemaining = GrenadeFollowThroughRemaining;
 	S.PendingGrenadeCell = PendingGrenadeCell;
+	S.PendingGrenadeTarget = PendingGrenadeTarget;
 	S.bGrenadeStepBack = bGrenadeStepBack;
 	S.bGrenadeStepBackStarted = bGrenadeStepBackStarted;
 	S.bThrowAfterStepBack = bThrowAfterStepBack;
@@ -1660,6 +1790,7 @@ void ASoldier::ReadNetState()
 	GrenadeWindupDuration = S.GrenadeWindupDuration;
 	GrenadeFollowThroughRemaining = S.GrenadeFollowThroughRemaining;
 	PendingGrenadeCell = S.PendingGrenadeCell;
+	PendingGrenadeTarget = S.PendingGrenadeTarget;
 	bGrenadeStepBack = S.bGrenadeStepBack;
 	bGrenadeStepBackStarted = S.bGrenadeStepBackStarted;
 	bThrowAfterStepBack = S.bThrowAfterStepBack;
@@ -1701,7 +1832,7 @@ void ASoldier::ReadNetState()
 	}
 }
 
-bool ASoldier::ForwardOrder(ESoldierOrderType Type, FIntPoint Cell, ASoldier* Other, int32 Param)
+bool ASoldier::ForwardOrder(ESoldierOrderType Type, FIntPoint Cell, ASoldier* Other, int32 Param, const FVector& Point)
 {
 	ASquadPlayerController* PC = GetWorld() ? Cast<ASquadPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr;
 	if (!PC || !PC->IsLocalController() || bDead)
@@ -1714,6 +1845,7 @@ bool ASoldier::ForwardOrder(ESoldierOrderType Type, FIntPoint Cell, ASoldier* Ot
 	Order.Cell = Cell;
 	Order.Other = Other;
 	Order.Param = Param;
+	Order.Point = Point;
 	PC->QueueSoldierOrder(Order);
 	return true; // Sent. The server may still refuse it; its reason comes back on the status line.
 }
@@ -1746,7 +1878,12 @@ void ASoldier::ExecuteOrder(const FSoldierOrder& Order)
 	case ESoldierOrderType::Attack:       OrderAttack(Other); break;
 	case ESoldierOrderType::Stance:       OrderStance(static_cast<ESoldierStance>(FMath::Clamp(Order.Param, 0, 2))); break;
 	case ESoldierOrderType::HoldFire:     OrderHoldFire(Order.Param != 0); break;
-	case ESoldierOrderType::Grenade:      ThrowGrenadeAt(Order.Cell); break;
+	case ESoldierOrderType::Grenade:
+		if (!ThrowGrenadeAtPoint(Order.Point))
+		{
+			FaceRefusedThrow(Order.Point);
+		}
+		break;
 	case ESoldierOrderType::StartDrag:    StartDragging(Other); break;
 	case ESoldierOrderType::StopDrag:     StopDragging(); break;
 	case ESoldierOrderType::Medkit:       OrderUseMedkit(Other); break;
@@ -1851,7 +1988,7 @@ void ASoldier::UpdateFacing(float DeltaSeconds)
 	const ASoldier* Target = AttackTarget.Get();
 	if (IsBusyThrowing() && Grid && PendingGrenadeCell != CurrentCell)
 	{
-		TargetYaw = (Grid->CellToWorld(PendingGrenadeCell) - GetActorLocation()).Rotation().Yaw;
+		TargetYaw = (PendingGrenadeTarget - GetActorLocation()).Rotation().Yaw;
 	}
 	else if (Target && !bStepping)
 	{
@@ -1879,7 +2016,7 @@ float ASoldier::GetIntendedYaw() const
 	const ASoldier* Target = AttackTarget.Get();
 	if (IsBusyThrowing() && Grid && PendingGrenadeCell != CurrentCell)
 	{
-		return (Grid->CellToWorld(PendingGrenadeCell) - GetActorLocation()).Rotation().Yaw;
+		return (PendingGrenadeTarget - GetActorLocation()).Rotation().Yaw;
 	}
 	if (Target && !bStepping)
 	{

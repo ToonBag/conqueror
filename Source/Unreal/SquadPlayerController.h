@@ -481,6 +481,9 @@ private:
 
 	/** The full-wall or window-wall cell whose slab the cursor ray meets first (before the ground), and how far along the ray. */
 	bool FindFullWallUnderCursor(FIntPoint& OutCell, float& OutDistance) const;
+
+	/** GDD §7: a grenade aim point on the floor under a wall is moved along the cursor ray to just past the wall. */
+	void NudgeGrenadePointOutOfWall(FVector& Point) const;
 	/** Clicks over the open loot menu go to it. Returns true if the cursor is on the menu. */
 	bool HandleLootMenuMouse();
 
@@ -549,7 +552,8 @@ private:
 	void IssueMove(FIntPoint Goal);
 	void IssueFace(FIntPoint Cell);
 	void IssueAttack(ASoldier* Target);
-	void IssueGrenade(FIntPoint Cell);
+	/** GDD §7: every selected soldier throws at Point, the spot on the ground under the cursor. */
+	void IssueGrenade(const FVector& Point);
 	void IssueStanceCycle();
 	/** GDD §5.3 / §13: H toggles hold fire for the selection (all on unless every selected soldier already holds). */
 	void IssueHoldFireToggle();

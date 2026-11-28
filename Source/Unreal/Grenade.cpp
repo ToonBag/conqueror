@@ -305,6 +305,24 @@ void AGrenade::ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadi
 	USquadMatchStats* Stats = USquadMatchStats::Get(World);
 	FIntPoint BlastCell = FIntPoint::ZeroValue;
 	const bool bShieldable = Grid && Grid->WorldToCell(Origin, BlastCell);
+	// GDD §7: a grenade can rest in the open part of a wall cell, beside the wall. Cover is judged cell to cell and
+	// the blast's own cell never shields, so judge it from the open cell on the grenade's side: the wall then
+	// shields the far side.
+	if (bShieldable)
+	{
+		const FGridCoverCell* Cover = Grid->GetCoverCell(BlastCell);
+		if (Cover && !Cover->bFillsCell && !Cover->bPassable && Cover->Type != ECoverType::None && Cover->Type != ECoverType::Tree)
+		{
+			const FVector Offset = Origin - Grid->CellToWorld(BlastCell);
+			const float Across = Cover->bRunsAlongX ? Offset.Y : Offset.X;
+			const int32 Side = Across >= 0.f ? 1 : -1;
+			const FIntPoint Beside = BlastCell + (Cover->bRunsAlongX ? FIntPoint(0, Side) : FIntPoint(Side, 0));
+			if (Grid->IsInBounds(Beside))
+			{
+				BlastCell = Beside;
+			}
+		}
+	}
 
 	// GDD §7.1: within the kill radius (1 m) - 10% kill, else 7 s stun; within the stun radius (grenade 2.5 m,
 	// C4 4 m) - 5 s stun; beyond - nothing. Friend or foe. A grenade's blast is stopped by cover between it and the

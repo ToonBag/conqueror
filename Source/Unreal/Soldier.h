@@ -152,6 +152,7 @@ struct FSoldierNetState
 	UPROPERTY() float GrenadeWindupDuration = 0.f;
 	UPROPERTY() float GrenadeFollowThroughRemaining = 0.f;
 	UPROPERTY() FIntPoint PendingGrenadeCell = FIntPoint::ZeroValue;
+	UPROPERTY() FVector_NetQuantize10 PendingGrenadeTarget = FVector::ZeroVector;
 	UPROPERTY() bool bGrenadeStepBack = false;
 	UPROPERTY() bool bGrenadeStepBackStarted = false;
 	UPROPERTY() bool bThrowAfterStepBack = false;
@@ -206,6 +207,8 @@ struct FSoldierOrder
 	UPROPERTY() TObjectPtr<ASoldier> Soldier;
 	UPROPERTY() ESoldierOrderType Type = ESoldierOrderType::Move;
 	UPROPERTY() FIntPoint Cell = FIntPoint::ZeroValue;
+	/** Grenade: the point on the ground to land on. */
+	UPROPERTY() FVector_NetQuantize10 Point = FVector::ZeroVector;
 	/** Attack target, drag casualty or medkit patient. */
 	UPROPERTY() TObjectPtr<ASoldier> Other;
 	/** Stance (as uint8) or hold fire (0 / 1). */
@@ -445,6 +448,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Soldier|Orders")
 	bool ThrowGrenadeAt(FIntPoint Cell);
 
+	/** GDD §7: as ThrowGrenadeAt, landing on an exact point on the ground (where the player clicked), not a cell centre. */
+	UFUNCTION(BlueprintCallable, Category = "Soldier|Orders")
+	bool ThrowGrenadeAtPoint(FVector Target);
+
 	/** Change stance. Fails while stunned, injured (crawling only) or dead. */
 	UFUNCTION(BlueprintCallable, Category = "Soldier|Orders")
 	bool OrderStance(ESoldierStance NewStance);
@@ -544,6 +551,10 @@ public:
 
 	/** Drops a throw that hasn't released yet; the grenade is kept. A step back already under way still finishes. */
 	void CancelGrenadeThrow();
+
+	/** GDD §7: a player's throw order refused as out of reach (too far, or blocked by walls) turns the soldier to
+	 *  look at the cell, walking on, so it keeps facing where the player keeps clicking. Server only; bots don't use it. */
+	void FaceRefusedThrow(const FVector& Target);
 
 	/** Wind-up or follow-through of a throw: hands busy with the grenade, firing paused, facing the throw. */
 	bool IsBusyThrowing() const { return IsThrowingGrenade() || GrenadeFollowThroughRemaining > 0.f; }
@@ -955,7 +966,7 @@ private:
 	void ApplyDeathVisuals();
 
 	/** Client: send an order for this soldier to the server through the local player controller. */
-	bool ForwardOrder(ESoldierOrderType Type, FIntPoint Cell = FIntPoint::ZeroValue, ASoldier* Other = nullptr, int32 Param = 0);
+	bool ForwardOrder(ESoldierOrderType Type, FIntPoint Cell = FIntPoint::ZeroValue, ASoldier* Other = nullptr, int32 Param = 0, const FVector& Point = FVector::ZeroVector);
 
 	/** A round fired: tracer and gunshot everywhere (cosmetic; the hit was rolled on the server). */
 	UFUNCTION(NetMulticast, Unreliable)
@@ -985,11 +996,17 @@ private:
 	void UpdateStatusLabel();
 	void UpdateHoldFireLabel();
 	bool TryBeginNextStep();
+	/**
+	 * A new move order given mid-step (GDD §4.1): instead of finishing the step first, take the shortest way to Goal
+	 * from where the soldier is now — carry on, turn back, or head straight for the new route's first cell.
+	 * InOutPath is the path planned from StepCell; it is replaced if another start is shorter.
+	 */
+	void RedirectCurrentStep(FIntPoint Goal, TArray<FIntPoint>& InOutPath);
 	void StopMoving();
 	void StopAfterCurrentStep();
 
 	/** Range, ammo, dragging and cover checks for a throw at Cell from FromCell. Shows the reason on failure. */
-	bool PlanGrenadeThrow(FIntPoint FromCell, FIntPoint Cell, FGrenadeThrow& OutThrow);
+	bool PlanGrenadeThrow(FIntPoint FromCell, const FVector& Target, FGrenadeThrow& OutThrow);
 
 	/**
 	 * GDD §7: the cell a soldier on From steps back onto to throw at Target: the cell it came from (Previous) if it
@@ -1146,7 +1163,9 @@ private:
 	float GrenadeCooldown = 0.f;
 	/** Seconds left before a throw in progress releases the grenade; 0 when not throwing. */
 	float GrenadeWindupRemaining = 0.f;
+	/** Cell of the throw in progress, and the exact point on the ground it lands on (GDD §7: where the player clicked). */
 	FIntPoint PendingGrenadeCell = FIntPoint::ZeroValue;
+	FVector PendingGrenadeTarget = FVector::ZeroVector;
 	/** Seconds left of the throwing motion after the release (SoldierData GrenadeFollowThroughTime). */
 	float GrenadeFollowThroughRemaining = 0.f;
 	/** Wind-up length of the throw in progress (for GetGrenadeWindupAlpha). */

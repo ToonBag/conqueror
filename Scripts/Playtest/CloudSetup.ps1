@@ -48,10 +48,32 @@ if (-not (Test-Exists storage buckets describe $ServerBucket)) {
     Invoke-Gcloud storage buckets create $ServerBucket --location=$Region --uniform-bucket-level-access --public-access-prevention --quiet | Out-Null
 }
 if (-not (Test-Exists storage buckets describe $ClientBucket)) {
-    # Per-object access (no uniform access) so each uploaded zip can be made readable by link without
-    # letting anyone list the bucket.
+    # Uniform access (new projects enforce it through the storage.uniformBucketLevelAccess org policy, so
+    # per-object ACLs are unavailable). Files are made readable by link below.
     "Creating $ClientBucket (files readable by link)..."
-    Invoke-Gcloud storage buckets create $ClientBucket --location=$Region --no-uniform-bucket-level-access --quiet | Out-Null
+    Invoke-Gcloud storage buckets create $ClientBucket --location=$Region --uniform-bucket-level-access --quiet | Out-Null
+}
+
+# Anyone may read a client file whose name they know, but not list the bucket: a custom role holding only
+# storage.objects.get (roles/storage.objectViewer would also allow listing).
+$ReaderRole = "squadObjectReader"
+if (-not (Test-Exists iam roles describe $ReaderRole --project=$ProjectId)) {
+    "Creating the read-by-link role..."
+    Invoke-Gcloud iam roles create $ReaderRole --project=$ProjectId --title="Squad client file reader" `
+        --description="Read a client file by its link; cannot list the bucket." `
+        --permissions=storage.objects.get --stage=GA --quiet | Out-Null
+}
+# A new role takes up to a minute or two to be usable in bindings ("does not exist in the resource's hierarchy").
+for ($try = 1; ; $try++) {
+    try {
+        Invoke-Gcloud storage buckets add-iam-policy-binding $ClientBucket --member=allUsers `
+            --role="projects/$ProjectId/roles/$ReaderRole" --quiet | Out-Null
+        break
+    } catch {
+        if ($try -ge 12) { throw }
+        "  (the new role isn't visible yet; retrying in 15 s)"
+        Start-Sleep -Seconds 15
+    }
 }
 
 $IpName = "$Name-ip"
