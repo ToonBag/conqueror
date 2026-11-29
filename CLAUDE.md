@@ -4,7 +4,7 @@
 
 **Squad Command** — a low-poly WW2 multiplayer real-time strategy game (squad-based, grid maps, ELO-ranked) for PC/Steam.
 
-- **Engine:** Unreal Engine 5.8.4, an *installed* build at `C:\Program Files\Epic Games\UE_5.8` (it has `Engine/Build/InstalledBuild.txt`; `EngineAssociation` in `Unreal.uproject` is a GUID). It cannot build a packaged `Server` target; that needs a source-built engine.
+- **Engine:** Unreal Engine 5.8.4, an *installed* build at `C:\Program Files\Epic Games\UE_5.8` (it has `Engine/Build/InstalledBuild.txt`; `EngineAssociation` in `Unreal.uproject` is `"5.8"`, the launcher install's ID; the old GUID was not registered in `HKCU\SOFTWARE\Epic Games\Unreal Engine\Builds`, so the shortcut asked to rebuild modules and the launcher offered to convert the project). It cannot build a packaged `Server` target; that needs a source-built engine.
 - **Project file:** `Unreal.uproject`, single runtime C++ module `Unreal` in `Source/Unreal/` (unity builds off: files keep file-local helpers).
 - **Targets:** `Source/Unreal.Target.cs` (game), `Source/UnrealEditor.Target.cs` (editor). A `Server` target will be needed for dedicated servers.
 
