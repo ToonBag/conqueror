@@ -15,11 +15,11 @@ import unreal
 MAPS = ["/Game/Maps/Farmstead", "/Game/Maps/SmallHouse", "/Game/Maps/Main"]
 LOG = os.path.join(unreal.Paths.project_saved_dir(), "ArtLog", "diorama_lighting.txt")
 
-SUN = dict(pitch=-42.0, yaw=-35.0, intensity=10.0, color=unreal.Color(r=255, g=238, b=214, a=255), source_angle=5.0)
-SKY = dict(intensity=1.0, color=unreal.Color(r=255, g=238, b=208, a=255), lower=unreal.LinearColor(0.20, 0.18, 0.11, 1.0))
+SUN = dict(pitch=-42.0, yaw=-35.0, intensity=10.0, color=unreal.Color(r=255, g=238, b=214, a=255), source_angle=8.0, shadow_amount=0.82)
+SKY = dict(intensity=2.0, color=unreal.Color(r=255, g=240, b=212, a=255), lower=unreal.LinearColor(0.30, 0.28, 0.16, 1.0))
 FOG = dict(density=0.008, falloff=0.2, inscatter=unreal.LinearColor(0.30, 0.30, 0.22, 1.0), start=2500.0)
 GRADE = dict(saturation=(1.0, 1.0, 1.0), contrast=(0.97, 0.97, 0.97), gain=(1.01, 1.0, 0.97), shadow_gain=(1.0, 1.0, 0.96),
-             bloom=0.3, vignette=0.28, ao=0.65, exposure_bias=-0.15)
+             bloom=0.3, vignette=0.28, ao=0.65, exposure_bias=0.3)
 
 LES = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 EAS = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -49,6 +49,7 @@ def apply_map(path):
         c.set_editor_property("light_color", SUN["color"])
         c.set_editor_property("light_source_angle", SUN["source_angle"])
         c.set_editor_property("use_temperature", False)
+        c.set_editor_property("shadow_amount", SUN["shadow_amount"])
 
     sky = first(actors, unreal.SkyLight)
     if sky:
