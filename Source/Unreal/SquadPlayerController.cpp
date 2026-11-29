@@ -581,6 +581,10 @@ void ASquadPlayerController::HandleMouse()
 	{
 		CloseContextMenu(); // The command wheel replaces it.
 	}
+	if (HandleBoxSelectMouse())
+	{
+		return; // A left press on the map is held: a click (sent on release) or a box drag.
+	}
 	if (HandleDebugMouse() || HandleAudioMouse() || HandleCommandMouse() || HandleTacticalMapMouse() || HandleContextMenuMouse() || HandleMinimapMouse() || HandleLootMenuMouse() || HandleSquadBarMouse())
 	{
 		if (Grid)
@@ -593,6 +597,16 @@ void ASquadPlayerController::HandleMouse()
 	FHitResult Hit;
 	const bool bHit = GetHitResultUnderCursor(ECC_Visibility, false, Hit);
 	ASoldier* HitSoldier = bHit ? Cast<ASoldier>(Hit.GetActor()) : nullptr;
+	if (HitSoldier && !HitSoldier->IsDead() && Selected.Contains(HitSoldier))
+	{
+		// GDD §13: the cursor goes through selected soldiers to the cell behind them (move, face, grenade there).
+		FHitResult Behind;
+		if (TraceBehindSelected(*HitSoldier, Behind))
+		{
+			Hit = Behind;
+			HitSoldier = Cast<ASoldier>(Hit.GetActor());
+		}
+	}
 
 	FIntPoint HoverCell = FIntPoint::ZeroValue;
 	FVector HoverPoint = FVector::ZeroVector; // The exact spot under the cursor (grenades land on it, GDD §7).
@@ -726,11 +740,129 @@ void ASquadPlayerController::HandleMouse()
 	else if (bLeft && bFriendly)
 	{
 		SelectSoldier(HitSoldier);
+		ArmBoxSelect(false, FIntPoint::ZeroValue); // Dragging on from here box-selects instead.
 	}
 	else if (!HitSoldier && bValidCell)
 	{
-		IssueMove(HoverCell);
+		ArmBoxSelect(true, HoverCell); // The move goes on release, unless the press turns into a box drag.
 	}
+	else
+	{
+		ArmBoxSelect(false, FIntPoint::ZeroValue);
+	}
+}
+
+bool ASquadPlayerController::TraceBehindSelected(const ASoldier& HitSoldier, FHitResult& OutHit) const
+{
+	FVector Origin, Dir;
+	if (!Grid || !DeprojectMousePositionToWorld(Origin, Dir))
+	{
+		return false;
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ClickBehindSelected), false);
+	for (const ASoldier* Soldier : Selected)
+	{
+		Params.AddIgnoredActor(Soldier);
+	}
+	if (!GetWorld()->LineTraceSingleByChannel(OutHit, Origin, Origin + Dir * HitResultTraceDistance, ECC_Visibility, Params))
+	{
+		return false;
+	}
+	if (Cast<ASoldier>(OutHit.GetActor()))
+	{
+		return true; // Another soldier behind: an enemy to attack, a squad-mate to select.
+	}
+	FIntPoint Cell;
+	return Grid->WorldToCell(OutHit.ImpactPoint, Cell) && Cell != HitSoldier.GetCurrentCell();
+}
+
+void ASquadPlayerController::ArmBoxSelect(bool bWithMove, FIntPoint MoveCell)
+{
+	float X = 0.f, Y = 0.f;
+	if (!GetMousePosition(X, Y))
+	{
+		if (bWithMove)
+		{
+			IssueMove(MoveCell);
+		}
+		return;
+	}
+	bBoxArmed = true;
+	bBoxDragging = false;
+	BoxStart = BoxEnd = FVector2D(X, Y);
+	bBoxPendingMove = bWithMove;
+	BoxPendingCell = MoveCell;
+}
+
+bool ASquadPlayerController::HandleBoxSelectMouse()
+{
+	if (!bBoxArmed)
+	{
+		return false;
+	}
+	float X = 0.f, Y = 0.f;
+	if (GetMousePosition(X, Y))
+	{
+		BoxEnd = FVector2D(X, Y);
+	}
+	if (!bBoxDragging && FVector2D::Distance(BoxStart, BoxEnd) > BoxSelectThreshold)
+	{
+		bBoxDragging = true;
+	}
+	if (IsInputKeyDown(EKeys::LeftMouseButton))
+	{
+		return true;
+	}
+	bBoxArmed = false;
+	if (bBoxDragging)
+	{
+		bBoxDragging = false;
+		SelectInScreenBox(BoxStart, BoxEnd);
+	}
+	else if (bBoxPendingMove)
+	{
+		IssueMove(BoxPendingCell);
+	}
+	bBoxPendingMove = false;
+	return true;
+}
+
+void ASquadPlayerController::SelectInScreenBox(FVector2D CornerA, FVector2D CornerB)
+{
+	const FBox2D Box(FVector2D::Min(CornerA, CornerB), FVector2D::Max(CornerA, CornerB));
+	TArray<ASoldier*> NewSelection;
+	for (ASoldier* Soldier : Squad)
+	{
+		if (!Soldier || Soldier->IsDead())
+		{
+			continue;
+		}
+		// Feet, waist or head inside the box catches the soldier.
+		for (const float Height : { 0.f, 80.f, 150.f })
+		{
+			FVector2D Screen;
+			if (ProjectWorldLocationToScreen(Soldier->GetActorLocation() + FVector(0.f, 0.f, Height), Screen, false) && Box.IsInside(Screen))
+			{
+				NewSelection.Add(Soldier);
+				break;
+			}
+		}
+	}
+	if (NewSelection.Num() > 0)
+	{
+		SetSelection(NewSelection); // An empty box keeps the selection.
+	}
+}
+
+bool ASquadPlayerController::GetSelectionBox(FVector2D& OutMin, FVector2D& OutMax) const
+{
+	if (!bBoxDragging)
+	{
+		return false;
+	}
+	OutMin = FVector2D::Min(BoxStart, BoxEnd);
+	OutMax = FVector2D::Max(BoxStart, BoxEnd);
+	return true;
 }
 
 // ------------------------------------------------------------------------------------------------ Orders

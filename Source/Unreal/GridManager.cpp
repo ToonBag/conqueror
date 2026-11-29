@@ -366,10 +366,9 @@ bool AGridManager::FindCoverToLeanOn(FIntPoint Cell, float Yaw, FIntPoint& OutSi
 	float BestDelta = TNumericLimits<float>::Max();
 	for (const FIntPoint& Side : Sides)
 	{
-		const FGridCoverCell* Cover = CoverCells.Find(Cell + Side);
-		if (!Cover || Cover->Type == ECoverType::None)
+		if (!IsCoverPiece(Cell, Side))
 		{
-			continue;
+			continue; // No cover, or the middle of a full wall's face: the soldier stands normally beside it.
 		}
 		const float SideYaw = FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(Side.Y), static_cast<float>(Side.X)));
 		const float Delta = FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, SideYaw));

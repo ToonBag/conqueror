@@ -219,7 +219,10 @@ public:
 	 */
 	bool IsCoverPiece(FIntPoint Cell, FIntPoint Side) const;
 
-	/** Direction (orthogonal neighbour offset) of the adjacent cover a soldier on Cell facing Yaw should lean on, if any. */
+	/**
+	 * Direction (orthogonal neighbour offset) of the adjacent cover a soldier on Cell facing Yaw should lean on, if any.
+	 * Only cover pieces (IsCoverPiece): the middle of a full wall's face is never leaned on (GDD §9.2).
+	 */
 	bool FindCoverToLeanOn(FIntPoint Cell, float Yaw, FIntPoint& OutSide) const;
 
 	/**

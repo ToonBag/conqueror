@@ -175,6 +175,8 @@ private:
 	void DrawAimLines(ASquadPlayerController& PC);
 	/** GDD §13: dashed line along the route each of the player's moving soldiers is taking to its destination cell. */
 	void DrawMovePaths(ASquadPlayerController& PC);
+	/** GDD §13: the box being dragged to select soldiers. */
+	void DrawSelectionBox(ASquadPlayerController& PC);
 	// The squad bar, kill feed, score bar / VP hold / result banner and notices are painted by USquadHUDWidget (UMG).
 
 	/** After a failed join (e.g. an out-of-date build): why, over the offline map the engine fell back to. */

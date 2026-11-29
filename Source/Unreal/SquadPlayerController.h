@@ -113,6 +113,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Squad")
 	ASoldier* GetSelectedSoldier() const;
 
+	/** Select the player's living soldiers whose bodies are inside this screen rectangle (viewport pixels), as a box drag does. */
+	UFUNCTION(BlueprintCallable, Category = "Squad")
+	void SelectInScreenBox(FVector2D CornerA, FVector2D CornerB);
+
+	/** The selection box being dragged (viewport pixels), for the HUD. False while no box drag is under way. */
+	bool GetSelectionBox(FVector2D& OutMin, FVector2D& OutMax) const;
+
+	/** Mouse travel (pixels) before a left press on the map becomes a box drag instead of a click (GDD §13). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Squad|Input", meta = (ClampMin = "2", ClampMax = "50"))
+	float BoxSelectThreshold = 8.f;
+
 	UFUNCTION(BlueprintPure, Category = "Squad")
 	TArray<ASoldier*> GetSelectedSoldiers() const;
 
@@ -540,6 +551,29 @@ private:
 	bool HandleMinimapMouse();
 
 	bool bMinimapDragging = false;
+
+	/**
+	 * GDD §13: a plain left press on the battlefield arms a box selection. Moving the mouse past BoxSelectThreshold
+	 * with the button held turns it into a box drag, which selects on release; letting go first is a click, and a
+	 * click on the ground sends its move then. True while armed: nothing else reaches the map.
+	 */
+	bool HandleBoxSelectMouse();
+	void ArmBoxSelect(bool bWithMove, FIntPoint MoveCell);
+
+	bool bBoxArmed = false;
+	bool bBoxDragging = false;
+	FVector2D BoxStart = FVector2D::ZeroVector;
+	FVector2D BoxEnd = FVector2D::ZeroVector;
+	/** The move the armed click gives if it is let go without dragging (clicked on the ground). */
+	bool bBoxPendingMove = false;
+	FIntPoint BoxPendingCell = FIntPoint::ZeroValue;
+
+	/**
+	 * The thing under the cursor behind the selected soldiers: their tall click shapes cover the cells behind them on
+	 * screen, so a click there goes through to that cell instead of reselecting them. False if the cursor is on a
+	 * selected soldier's own cell (that click still selects it) or there is nothing behind.
+	 */
+	bool TraceBehindSelected(const ASoldier& HitSoldier, FHitResult& OutHit) const;
 
 	/**
 	 * GDD §13.1: while the tactical map is open it takes every click. Buttons on its side panel, then the map:

@@ -84,6 +84,7 @@ void ASquadHUD::DrawHUD()
 		DrawBattlefieldOverlays(*PC); // Move range, cover preview, cover vision cones: under the plan marks.
 		DrawWorldPlan(*PC); // GDD §13.2: plan marks and pings on the battlefield, under the panels.
 		DrawBuildOverlays(*PC); // GDD §13.3: placement progress over soldiers.
+		DrawSelectionBox(*PC);
 	}
 	if (PC->IsTacticalMapOpen())
 	{
@@ -299,6 +300,23 @@ namespace SquadBar
 		default:                     return TEXT("");
 		}
 	}
+}
+
+void ASquadHUD::DrawSelectionBox(ASquadPlayerController& PC)
+{
+	FVector2D Min, Max;
+	if (!PC.GetSelectionBox(Min, Max))
+	{
+		return;
+	}
+	const FVector2D Size = Max - Min;
+	DrawRect(SquadBar::WithAlpha(SquadUI::Accent, 0.08f), Min.X, Min.Y, Size.X, Size.Y);
+	const FLinearColor Line = SquadBar::WithAlpha(SquadUI::Accent, 0.9f);
+	const float T = 1.5f * LastScale;
+	DrawLine(Min.X, Min.Y, Max.X, Min.Y, Line, T);
+	DrawLine(Max.X, Min.Y, Max.X, Max.Y, Line, T);
+	DrawLine(Max.X, Max.Y, Min.X, Max.Y, Line, T);
+	DrawLine(Min.X, Max.Y, Min.X, Min.Y, Line, T);
 }
 
 void ASquadHUD::DrawAimLines(ASquadPlayerController& PC)
