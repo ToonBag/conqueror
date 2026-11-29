@@ -1,5 +1,7 @@
 #include "SquadDebriefWidget.h"
 
+#include "GameFramework/PlayerController.h"
+
 #include "SquadUIStyle.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -341,6 +343,9 @@ void USquadDebriefWidget::BuildTree()
 		ToggleLabel = Label;
 		Toggle->OnClicked.AddDynamic(this, &USquadDebriefWidget::OnToggleReport);
 		AddH(Footer, Toggle);
+		UButton* Lobby = MakeButton(Tree, TEXT("Return to lobby"), nullptr, true);
+		Lobby->OnClicked.AddDynamic(this, &USquadDebriefWidget::OnReturnToLobby);
+		AddH(Footer, Lobby, false, FMargin(12.f, 0.f, 0.f, 0.f));
 
 		UOverlaySlot* OSlot = Root->AddChildToOverlay(Footer);
 		OSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -597,6 +602,15 @@ void USquadDebriefWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 		FooterText->SetText(FText::FromString(Debrief.RestartDelay > 0.f
 			? FString::Printf(TEXT("NEXT MATCH IN %s"), *Clock(FMath::CeilToFloat(FMath::Max(0.f, Left))))
 			: FString(TEXT("MATCH OVER - AWAITING NEXT DEPLOYMENT"))));
+	}
+}
+
+void USquadDebriefWidget::OnReturnToLobby()
+{
+	// GDD §3.4.1: leave the server for the main menu (the default map).
+	if (APlayerController* PC = GetOwningPlayer())
+	{
+		PC->ClientTravel(TEXT("/Game/Maps/MainMenu"), TRAVEL_Absolute);
 	}
 }
 

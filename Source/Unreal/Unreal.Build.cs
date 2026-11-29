@@ -14,7 +14,7 @@ public class Unreal : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Json", "UMG", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Json", "UMG", "Slate", "SlateCore", "WebSockets", "HTTP" });
 
 		
 		// Uncomment if you are using online features

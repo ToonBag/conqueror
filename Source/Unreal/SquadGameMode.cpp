@@ -1,4 +1,5 @@
 #include "SquadGameMode.h"
+#include "SquadLobbyServerLink.h"
 
 #include "DeploymentZone.h"
 #include "GridManager.h"
@@ -118,17 +119,24 @@ void ASquadGameMode::PostLogin(APlayerController* NewPlayer)
 	{
 		return;
 	}
-	// Fewest players first, Allies on a tie. (Matchmaking will set teams later; GDD §14.)
+	// Matchmade: the team the matchmaker chose (GDD §3.4.1). Otherwise fewest players first, Allies on a tie.
 	const TArray<ESquadTeam> Teams = GetSquadTeams();
 	ESquadTeam Team = ESquadTeam::Allies;
-	int32 Fewest = MAX_int32;
-	for (const ESquadTeam Candidate : Teams)
+	if (const int32* LobbyTeam = LobbyTeams.Find(PC); LobbyTeam && Teams.IsValidIndex(*LobbyTeam))
 	{
-		const int32 Count = CountPlayers(Candidate, PC);
-		if (Count < Fewest)
+		Team = Teams[*LobbyTeam];
+	}
+	else
+	{
+		int32 Fewest = MAX_int32;
+		for (const ESquadTeam Candidate : Teams)
 		{
-			Fewest = Count;
-			Team = Candidate;
+			const int32 Count = CountPlayers(Candidate, PC);
+			if (Count < Fewest)
+			{
+				Fewest = Count;
+				Team = Candidate;
+			}
 		}
 	}
 	// One squad per player (GDD §4.1): the team's first squad no other player commands.
@@ -173,6 +181,17 @@ void ASquadGameMode::PostLogin(APlayerController* NewPlayer)
 void ASquadGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
 	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	if (ErrorMessage.IsEmpty())
+	{
+		// Matchmade servers admit only the players the lobby sent here (GDD §3.4.1).
+		const USquadLobbyServerLink* Link = USquadLobbyServerLink::Get(this);
+		if (Link && Link->IsActive() && !Link->FindTicket(UGameplayStatics::ParseOption(Options, TEXT("Ticket"))))
+		{
+			ErrorMessage = TEXT("This server is reserved for a matchmade match. Join through the lobby.");
+			UE_LOG(LogSquadMatch, Log, TEXT("Refused %s: no ticket for this server's match."), *Address);
+			return;
+		}
+	}
 	const FString ServerBuild = CVarBuildId.GetValueOnGameThread().TrimStartAndEnd();
 	if (!ErrorMessage.IsEmpty() || ServerBuild.IsEmpty())
 	{
@@ -187,6 +206,21 @@ void ASquadGameMode::PreLogin(const FString& Options, const FString& Address, co
 		UE_LOG(LogSquadMatch, Log, TEXT("Refused %s: build %s, server runs %s."), *Address,
 			ClientBuild.IsEmpty() ? TEXT("(none)") : *ClientBuild, *ServerBuild);
 	}
+}
+
+FString ASquadGameMode::InitNewPlayer(APlayerController* NewPlayerController, const FUniqueNetIdRepl& UniqueId, const FString& Options, const FString& Portal)
+{
+	FString Error = Super::InitNewPlayer(NewPlayerController, UniqueId, Options, Portal);
+	const USquadLobbyServerLink* Link = USquadLobbyServerLink::Get(this);
+	if (Error.IsEmpty() && Link && Link->IsActive())
+	{
+		if (const FLobbyAssignedPlayer* Ticketed = Link->FindTicket(UGameplayStatics::ParseOption(Options, TEXT("Ticket"))))
+		{
+			LobbyTeams.Add(NewPlayerController, Ticketed->Team);
+			ChangeName(NewPlayerController, Ticketed->Name, false);
+		}
+	}
+	return Error;
 }
 
 void ASquadGameMode::Logout(AController* Exiting)
@@ -546,6 +580,7 @@ void ASquadGameMode::Tick(float DeltaSeconds)
 
 	// A dedicated server waits for players before the bots start fighting; a local game starts at once (its
 	// players have logged in before the first tick).
+	UpdateMatchmadeStart();
 	if (!bMatchStarted && (GetNetMode() != NM_DedicatedServer || GetNumPlayers() >= FMath::Max(0, CVarMinPlayers.GetValueOnGameThread())))
 	{
 		StartMatch();
@@ -566,15 +601,60 @@ void ASquadGameMode::Tick(float DeltaSeconds)
 	}
 }
 
+void ASquadGameMode::UpdateMatchmadeStart()
+{
+	USquadLobbyServerLink* Link = USquadLobbyServerLink::Get(this);
+	const double Waited = Link && Link->IsActive() ? Link->GetSecondsSinceReady() : -1.0;
+	if (bMatchStarted || Waited < 0.0)
+	{
+		return;
+	}
+	// squad.MinPlayers (set to the match's player count) starts it once everyone is in. Players who haven't arrived
+	// 45 s after the server was ready stop holding it up (their squads go to bots); nobody in 120 s frees the server.
+	if (Waited > 45.0 && GetNumPlayers() > 0)
+	{
+		UE_LOG(LogSquadMatch, Log, TEXT("Matchmade: %d player(s) still missing after 45 s; starting without them."),
+			FMath::Max(0, CVarMinPlayers.GetValueOnGameThread() - GetNumPlayers()));
+		StartMatch();
+	}
+	else if (Waited > 120.0 && GetNumPlayers() == 0)
+	{
+		UE_LOG(LogSquadMatch, Log, TEXT("Matchmade: nobody joined in 120 s; freeing the server."));
+		Link->OnMatchOver();
+	}
+}
+
 void ASquadGameMode::UpdateAutoRestart()
 {
-	const float Delay = CVarRestartAfterMatch.GetValueOnGameThread();
+	USquadLobbyServerLink* Link = USquadLobbyServerLink::Get(this);
+	const bool bMatchmade = Link && Link->IsActive();
+	// A matchmade server always moves on after a match (30 s on the debrief unless squad.RestartAfterMatch says otherwise).
+	const float Delay = bMatchmade && CVarRestartAfterMatch.GetValueOnGameThread() <= 0.f ? 30.f : CVarRestartAfterMatch.GetValueOnGameThread();
 	if (bRestarting || Delay <= 0.f || GetNetMode() != NM_DedicatedServer)
 	{
 		return;
 	}
 	const bool bEveryoneLeft = GetNumPlayers() == 0;
 	const bool bResultShown = bMatchEnded && GetWorld()->GetRealTimeSeconds() - MatchEndedRealTime >= Delay;
+	if (bMatchmade)
+	{
+		// Send everyone back to the lobby and free the server, then reload the map once they have gone (GDD §3.4.1).
+		if (!bSentToLobby && (bEveryoneLeft || bResultShown))
+		{
+			bSentToLobby = true;
+			SentToLobbyTime = GetWorld()->GetRealTimeSeconds();
+			Link->OnMatchOver();
+			return;
+		}
+		if (!bSentToLobby || (!bEveryoneLeft && GetWorld()->GetRealTimeSeconds() - SentToLobbyTime < 10.0))
+		{
+			return;
+		}
+		bRestarting = true;
+		UE_LOG(LogSquadMatch, Log, TEXT("Matchmade server: reloading the map while it waits for its next match."));
+		GetWorld()->ServerTravel(TEXT("?Restart"), false);
+		return;
+	}
 	if (!bEveryoneLeft && !bResultShown)
 	{
 		return;

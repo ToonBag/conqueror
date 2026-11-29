@@ -5,6 +5,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
+#include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
@@ -213,6 +214,24 @@ namespace SquadUI
 			*OutLabel = Text;
 		}
 		return Button;
+	}
+
+	UEditableTextBox* MakeTextField(UWidgetTree& Tree, const FString& Hint)
+	{
+		UEditableTextBox* Field = Tree.ConstructWidget<UEditableTextBox>();
+		FEditableTextBoxStyle Style;
+		Style.SetBackgroundImageNormal(PanelBrush(Hex(5, 8, 10, 0.75f), Edge));
+		Style.SetBackgroundImageHovered(PanelBrush(Hex(5, 8, 10, 0.85f), Hex(240, 178, 60, 0.55f)));
+		Style.SetBackgroundImageFocused(PanelBrush(Hex(5, 8, 10, 0.9f), Accent));
+		Style.SetBackgroundImageReadOnly(PanelBrush(Hex(5, 8, 10, 0.4f), Edge));
+		Style.SetFont(Font(EFont::Body, 12));
+		Style.SetForegroundColor(FSlateColor(TextHi));
+		Style.SetFocusedForegroundColor(FSlateColor(TextHi));
+		Style.SetBackgroundColor(FSlateColor(FLinearColor::White));
+		Style.SetPadding(FMargin(10.f, 6.f));
+		Field->SetWidgetStyle(Style);
+		Field->SetHintText(FText::FromString(Hint));
+		return Field;
 	}
 
 	UWidget* MakeTag(UWidgetTree& Tree, const FString& Str, const FLinearColor& Color)

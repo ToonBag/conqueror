@@ -22,6 +22,8 @@ public:
 
 	/** The last connection error, empty if none. */
 	const FString& GetMessage() const { return Message; }
+	/** Forget it once shown (the main menu shows it once, GDD §3.4.1). */
+	void Clear() { Message.Reset(); }
 
 	static const USquadJoinError* Get(const UObject* WorldContextObject);
 

@@ -110,6 +110,9 @@ public:
 	 */
 	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
 
+	/** Matchmade servers (GDD §3.4.1): takes the player's team and name from their lobby ticket. */
+	virtual FString InitNewPlayer(APlayerController* NewPlayerController, const FUniqueNetIdRepl& UniqueId, const FString& Options, const FString& Portal = TEXT("")) override;
+
 private:
 	/** Starts the match: plans, test MGs and bots. Waits for the first player on a dedicated server (squad.MinPlayers). */
 	void StartMatch();
@@ -183,6 +186,15 @@ private:
 	/** Dedicated server with squad.RestartAfterMatch: reloads the map once a match has been over long enough or everyone has left. */
 	void UpdateAutoRestart();
 	bool bRestarting = false;
+
+	// ---- Matchmade servers (USquadLobbyServerLink, GDD §3.4.1).
+	/** Team index (0 / 1 into GetSquadTeams) the matchmaker gave each ticketed player. */
+	TMap<TWeakObjectPtr<APlayerController>, int32> LobbyTeams;
+	/** Everyone has been sent back to the lobby; the map reloads once they have gone. */
+	bool bSentToLobby = false;
+	double SentToLobbyTime = 0.0;
+	/** Starts a matchmade match once its players are in (or late ones stop holding it up); frees a server nobody came to. */
+	void UpdateMatchmadeStart();
 
 	/** Team holding every VP right now, and for how long without a break. */
 	bool bVPHeld = false;

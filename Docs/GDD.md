@@ -1,7 +1,9 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.80 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.81 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.81):** Main menu and lobby, milestone 1 (§3, §14.5). The game now starts on a **main menu** (`/Game/Maps/MainMenu`) instead of Farmstead: a tactical-glass hub with PLAY, SOCIAL, REGIMENT, PROFILE, LEADERBOARDS and SETTINGS tabs, a party panel and a queue bar. Parties and matchmaking run on our own **lobby service** (§14.5, `Backend/LobbyService`), which also hands matches to dedicated servers. **Implemented:** sign-in by name (development), parties (invite by name, accept / decline, 60 s invites, leave, kick, disband when the leader goes), **Opens** and **Ranked** queues (§3.4.1), matchmade servers that load the map for their players, admit only ticketed players and put each party on one team, **Return to lobby** after the debrief, and the SETTINGS tab (§3.4.2). **Planned** (shown as *Coming soon*): friends, messaging, notification centre, block & report (M2); regiments (M3); profile, match history and leaderboards (M4); practice vs bots, custom matches, Opens server browser and news (M5). Party rules clarified (§3.4): everyone is always in a party, a party holds up to 32, the leader leaving also disbands it, only the leader starts or cancels the queue and any party change cancels it.
 
 > **Changelog (v0.80):** Soldiers don't lean on the middle of a full wall (§9.2), and two selection fixes (§13). Beside a full wall (or a truck or tank wreck side) away from its corners and ends, a soldier now stands normally: no shoulder-to-wall pose, its body stays in the middle of its cell, it doesn't turn to face the wall when it arrives and the squad bar shows no **COVER** tag. Before, every full-wall cell counted as cover to lean on, so a soldier against the middle of a wall leaned on it and the squad bar read **COVER: CORNER**. Wall corners and ends, low walls, windows, hay and trees are unchanged. The wall still blocks sight, rounds and grenades as before, and with hit-chance rolls (`squad.Ballistics 0`) it still gives its cover value from the front (half while the soldier faces away, since it no longer turns to it). **Clicks go through selected soldiers:** a soldier's click shape stands up off its cell and on screen covers the cell behind it, so clicking there used to reselect the soldier instead of moving it. Now the cursor passes through selected soldiers to the cell (or soldier) behind them, for moves, facing and grenades alike; clicking a selected soldier's own cell, or an unselected squad-mate, still selects it. **Box selection:** drag with the left mouse button on the battlefield to draw a box; letting go selects your living soldiers inside it (feet, waist or head in the box). A box with none of your soldiers in it leaves the selection as it was. So that a press can turn into a drag, a left click on the ground now sends its move when the button is released rather than when it is pressed (8 px of travel before release makes it a drag, `BoxSelectThreshold`).
 
@@ -228,29 +230,59 @@ The look is a **stylised low-poly diorama, painted finish**: each map reads as a
 
 ### 3.1 Lobby Overview
 
-The lobby is the primary pre-game social hub. Players arrive here after launching the game and remain here between matches. The lobby is persistent and Steam-native.
+The lobby is the primary pre-game social hub. Players arrive here after launching the game and return here after every match. It runs on our own **lobby service** (§14.5), which owns profiles, parties, the social features and matchmaking; Steam provides sign-in and the friend graph (later milestones).
 
-### 3.2 Friends System
+**Screen layout** (main menu map `/Game/Maps/MainMenu`, a slowly drifting diorama backdrop, tactical glass UI §13.4):
 
-- Search for Steam users by name or Steam ID.
+- **Top bar:** game title, the tabs **PLAY · SOCIAL · REGIMENT · PROFILE · LEADERBOARDS · SETTINGS**, the notification bell, and the player's chip (name, rank, ELO, connection state).
+- **Party panel (right, always shown):** the party's members (leader marked, rank, ELO, status), invite field, **Leave** and, for the leader, **Kick** on each member. Pending invites to the player appear here with **Accept / Decline**.
+- **Queue bar (bottom, while queuing):** mode, time searching, state (*Searching*, *Waiting for a server*, *Match found*) and **Cancel** (leader only).
+- **PLAY tab:** one card per mode: **Opens**, **Ranked**, **Regiment**, **Practice vs bots**, **Custom match**; plus a news / patch-notes panel. A card that can't be used says why (e.g. *party too big for Ranked*, *not in a regiment*).
+- Tabs and cards for features not yet built are shown greyed with *Coming soon*.
+
+**Milestones.** M1 (v0.81): lobby service, main menu, settings, party, Opens and Ranked queues, matchmade servers. M2: friends, presence, messaging, notification centre, block & report. M3: regiments (roster, roles, regiment chat, Regiment queue). M4: profile and match history, leaderboards (needs the ELO service §14.4). M5: practice vs bots, custom matches (§3.5), Opens server browser, news feed from the service.
+
+### 3.2 Friends System (M2)
+
+- Search for players by name (and, once Steam sign-in exists, by Steam ID; Steam friends are offered as friends).
 - Send and receive friend requests.
-- View online/offline status and current activity (e.g. 'In Lobby', 'In Match').
-- Remove friends.
+- View online/offline status and current activity (*In Lobby*, *In Queue*, *In Match*).
+- Remove friends. **Block** a player: hides their messages and invites and removes them as a friend. **Report** a player (reason + optional text) for moderation.
 
-### 3.3 Messaging
+### 3.3 Messaging (M2)
 
 - Direct messaging between friends via the in-lobby chat panel.
 - Party-wide group chat visible to all party members.
-- System notifications for invites, match found, and squad selection.
+- Regiment-wide chat visible to all online members of the player's regiment (M3).
+- System notifications for invites, friend requests, match found and squad selection, kept in the **notification centre** (the bell) until read.
 
 ### 3.4 Party System
 
-- A player may form a party of up to 5 players for Ranked, or up to 32 for Opens.
-- The party leader may invite friends from the friends list.
-- Invited players receive a lobby invite notification and may accept or decline.
-- The party enters matchmaking together and is placed on the same team.
+- Every player is always in a party: alone, they lead a party of one.
+- A party holds up to **32** players. To queue, it must fit the mode: up to **5** for Ranked, up to 32 for Opens (Regiment: §12.3).
+- The party leader may invite players (by name in M1; from the friends list from M2). Only the leader invites.
+- Invited players receive a lobby invite notification and may accept or decline; an invite lapses after **60 s**. Accepting leaves the player's current party.
+- The party enters matchmaking together and is placed on the same team. Only the leader starts or cancels the queue; any change to the party (join, leave, kick) cancels it.
 - The party leader may kick members.
-- Parties are disbanded when all members leave or the leader disconnects.
+- Parties are disbanded when all members leave or the leader leaves or disconnects; the remaining members each lead a party of one again.
+
+### 3.4.1 Matchmaking (M1)
+
+- **Opens:** a match forms as soon as both sides can be filled to **5** players (or the largest party in it, up to 32), or, once the longest-waiting party has waited **60 s**, with whatever is queued if each side has at least **2**. Parties are placed oldest first on the side with fewer players.
+- **Ranked:** exactly **5v5**. Parties are matched against parties whose average ELO is within **±100** of the longest-waiting party's, widening by **50** every 30 s.
+- **Regiment:** §12.3 (M3).
+- When a match forms, the lobby service hands it to a free dedicated server (§14.5): the server reloads the map for that match with one squad per player on the larger side (missing squads run by bots, §11.1), and only then are the players told **Match found** and sent to it. Each player connects with a one-time **ticket**; the server refuses anyone without a ticket for its match and puts each player on the team the matchmaker chose.
+- If the server isn't ready within **60 s**, or stops answering, the match is cancelled and its parties go back to the front of the queue.
+- After the debrief, **Return to lobby** takes the player back to the main menu; a matchmade server sends everyone back once its restart delay (`squad.RestartAfterMatch`) runs out, then waits for its next match.
+
+### 3.4.2 Settings (M1)
+
+The SETTINGS tab stores its values in the player's `GameUserSettings.ini`:
+
+- **Video:** window mode, resolution, overall quality (Low / Medium / High / Epic), V-sync, frame-rate limit (30 / 60 / 120 / 144 / unlimited).
+- **Audio:** master volume and mute (the same values as the in-match audio widget, §13).
+- **Account:** the player name used to sign in to the lobby (M1 development sign-in, until Steam sign-in).
+- **Controls:** the key list from §13 (read-only in M1; rebinding later).
 
 ### 3.5 Game Settings (Host / Lobby Leader)
 
@@ -1091,6 +1123,13 @@ Because the game relies on deterministic grid movement, true RNG shot calculatio
 ### 14.4 Post-Match ELO Calculation (Cloud Functions)
 
 - To prevent client-side manipulation, clients never calculate their own ELO. Once a match ends, the authoritative dedicated server (from the server-only `AGameMode`) pushes the raw match result to a secure **Cloud Function / Cloud Run** endpoint. This serverless function executes the K-Factor math and updates the database in Spanner.
+
+### 14.5 Lobby Service (M1, local)
+
+- An ASP.NET Core service in `Backend/LobbyService` (no external packages; runs locally with `dotnet run`, deployable to Cloud Run later). It keeps profiles in a JSON file for now (Spanner later, §14.3).
+- **Clients** keep one WebSocket open to it (`/ws`) for the whole session, through matches as well (the connection lives on the game instance), so presence and invites keep working. Sign-in is by player name in M1 (no password; development only); Steam auth tickets replace it later. Messages are small JSON objects (`Backend/LobbyService/PROTOCOL.md`).
+- **Dedicated servers** started with `-Lobby=<url>` register with the service, report every second (heartbeat) and receive their match assignment in the reply: map, mode, players with their tickets and teams. Once the map has loaded for that match the server reports *ready* and the service sends the players to it; at the end it reports *finished* and goes back to idle. This stands in for Open Match + Agones (§14.1, §14.2) until they exist.
+- Local test: `Scripts/LocalLobby.ps1` starts the service, a matchmade dedicated server and N clients on the main menu.
 
 ## 15. Future Scope
 

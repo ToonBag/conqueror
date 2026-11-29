@@ -13,6 +13,7 @@ class UWidgetTree;
 class UWidget;
 class UTextBlock;
 class UButton;
+class UEditableTextBox;
 class UFont;
 
 /**
@@ -106,6 +107,8 @@ namespace SquadUI
 	UWidget* MakeSectionHeader(UWidgetTree& Tree, const FString& Title);
 	/** Button: outlined amber (secondary) or solid amber with dark text (primary). */
 	UButton* MakeButton(UWidgetTree& Tree, const FString& Label, UTextBlock** OutLabel = nullptr, bool bPrimary = false);
+	/** A single-line text field on dark glass (amber edge when focused). */
+	UEditableTextBox* MakeTextField(UWidgetTree& Tree, const FString& Hint);
 	/** A small tinted tag ("CO", "BOT", "YOUR TEAM"). */
 	UWidget* MakeTag(UWidgetTree& Tree, const FString& Str, const FLinearColor& Color);
 }

@@ -73,6 +73,9 @@ private:
 	UFUNCTION()
 	void OnToggleReport();
 
+	UFUNCTION()
+	void OnReturnToLobby();
+
 	FMatchDebrief Debrief;
 	ESquadTeam LocalTeam = ESquadTeam::Allies;
 	int32 LocalSquadId = 0;
