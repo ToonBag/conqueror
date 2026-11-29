@@ -29,6 +29,9 @@ $Started = Get-Date
 
 $BuildId = Get-BuildId $Root
 if ($BuildId -like "*-dirty") { Write-Warning "Source, Content or Config have uncommitted changes; the build ID ends in -dirty. Commit first if you want builds you can trace back." }
+# Without a reserved IP the address changes at every VM start; use the current one if the VM is up.
+# (CloudServer.ps1 -Start writes the new address into latest.json, which friends' Join.bat reads.)
+if (Test-IsGcs $Cfg.serverBucket) { Set-ServerAddress $Cfg (Get-VmAddress $Cfg) $Config }
 "Releasing build $BuildId to $($Cfg.ip):$($Cfg.port)"
 
 # 1. Server code, then the client.
@@ -74,6 +77,7 @@ $ServerCfg = [ordered]@{
     build = $BuildId; engine = $EngineMarker; map = "/Game/Maps/Farmstead"; port = $Cfg.port
     players = $Settings.players; squadsPerTeam = $Settings.squadsPerTeam; noBots = [bool]$Settings.noBots
     restartAfterMatch = $Settings.restartAfterMatch
+    idleStopMinutes = if ($Settings.PSObject.Properties["idleStopMinutes"]) { [int]$Settings.idleStopMinutes } else { 45 }
 }
 Write-BucketText ($ServerCfg | ConvertTo-Json) (Join-BucketPath $Cfg.serverBucket "server.json")
 $Latest = [ordered]@{ build = $BuildId; url = "$($Cfg.clientBaseUrl)/builds/$ZipName"; sizeMB = $Last.sizeMB; host = $Cfg.ip; port = $Cfg.port }
@@ -85,7 +89,7 @@ $Minutes = [math]::Round(((Get-Date) - $Started).TotalMinutes, 1)
 "The server switches to it within a minute (after an engine upload, the VM first downloads ~15 GB: allow 10-20 min)."
 "Friends: run Join.bat; it updates itself. New friends: send them $($Last.zip) or $($Latest.url)"
 if (Test-IsGcs $Cfg.serverBucket) {
-    $VmStatus = (Invoke-Gcloud compute instances describe $Cfg.vm --zone=$Cfg.zone --format="value(status)" --project=$Cfg.project).Trim()
+    $VmStatus = (Invoke-Gcloud compute instances describe $Cfg.vm "--zone=$($Cfg.zone)" --format="value(status)" "--project=$($Cfg.project)").Trim()
     if ($VmStatus -ne "RUNNING") { Write-Warning "The VM is $VmStatus. Start it with ./Scripts/Playtest/CloudServer.ps1 -Start" }
 }
 "Check it with ./Scripts/Playtest/CloudServer.ps1"

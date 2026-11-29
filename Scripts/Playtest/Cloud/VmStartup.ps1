@@ -11,12 +11,14 @@ $Bucket = Invoke-RestMethod -Headers @{ "Metadata-Flavor" = "Google" } `
 $gcloud = (Get-Command gcloud -ErrorAction SilentlyContinue).Source
 if (-not $gcloud) { $gcloud = "C:\Program Files (x86)\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd" }
 
-# Until the first Release.ps1 there is no agent in the bucket yet; retry for a while.
-for ($i = 0; $i -lt 60; $i++) {
+# Until the first Release.ps1 there is no agent in the bucket yet; retry for a while, then stop the VM so an
+# idle new VM doesn't keep costing money (the agent's idle stop can't run without the agent).
+for ($i = 0; $i -lt 30; $i++) {
     & $gcloud storage cp "$Bucket/agent/*" $AgentDir --quiet
     if ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $AgentDir "VmAgent.ps1"))) { break }
     Start-Sleep -Seconds 60
 }
+if (-not (Test-Path (Join-Path $AgentDir "VmAgent.ps1"))) { Stop-Computer -Force; return }
 
 $TaskName = "SquadPlaytestAgent"
 Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue

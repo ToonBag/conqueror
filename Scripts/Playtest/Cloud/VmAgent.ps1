@@ -101,15 +101,27 @@ function Open-Firewall($port) {
     }
 }
 
+function Get-PlayerCount($lines) {
+    # The newest "N player(s) connected" line, reset to 0 when the map (re)loads.
+    $last = $lines | Select-String -Pattern "(\d+) player\(s\) connected|Restarting the map|Bringing World" | Select-Object -Last 1
+    if ($last -and $last.Matches[0].Groups[1].Success) { return [int]$last.Matches[0].Groups[1].Value }
+    0
+}
+
+function Get-IdleStopMinutes($cfg) {
+    # server.json's idleStopMinutes (0 = never); 45 when absent or before the first deploy.
+    if ($cfg -and $cfg.PSObject.Properties["idleStopMinutes"]) { return [int]$cfg.idleStopMinutes }
+    45
+}
+
 function Publish-Status($s, $cfg, [string]$note) {
     $running = [bool](Get-ServerProcess $s)
     $players = 0; $events = @()
     if (Test-Path $ServerLog) {
         $lines = Get-Content $ServerLog -Tail 4000 -ErrorAction SilentlyContinue
-        $events = @($lines | Select-String -Pattern "player\(s\) connected|Match starts|MATCH OVER|Restarting the map|Refused|Bringing World|Fatal error|Assertion failed" |
+        $events = @($lines | Select-String -Pattern "player\(s\) connected|Match starts|MATCH OVER|Restarting the map|Refused|Bringing World|Fatal error|Assertion failed|Stopping the VM" |
             Select-Object -Last 25 | ForEach-Object { $_.Line })
-        $last = $lines | Select-String -Pattern "(\d+) player\(s\) connected|Restarting the map|Bringing World" | Select-Object -Last 1
-        if ($last -and $last.Matches[0].Groups[1].Success) { $players = [int]$last.Matches[0].Groups[1].Value }
+        $players = Get-PlayerCount $lines
         Write-BucketFile $ServerLog (Join-BucketPath $Bucket "status/server.log")
     }
     $status = [ordered]@{
@@ -122,6 +134,9 @@ function Publish-Status($s, $cfg, [string]$note) {
 Write-AgentLog "Agent started (bucket $Bucket, root $Root)."
 $state = Read-State
 $lastStatus = [datetime]::MinValue
+# Idle stop: the VM shuts itself down (GCE then stops billing for it) after idleStopMinutes with no player
+# connected, so a forgotten CloudServer.ps1 -Stop costs at most that long. Downloads count as busy.
+$lastBusy = Get-Date
 $failures = 0
 while ($true) {
     $note = ""
@@ -139,12 +154,14 @@ while ($true) {
                 Sync-Folder (Join-BucketPath $Bucket "server/engine") $UE
                 Install-Prereqs
                 $state.engine = $cfg.engine; $state.config = ""; Save-State $state
+                $lastBusy = Get-Date
             }
             if ($cfg.build -ne $state.build) {
                 Stop-Server $state
                 Write-AgentLog "Downloading build $($cfg.build)."
                 Sync-Folder (Join-BucketPath $Bucket "server/project") $Proj
                 $state.build = $cfg.build; $state.config = ""; Save-State $state
+                $lastBusy = Get-Date
             }
             $proc = Get-ServerProcess $state
             if (-not $proc -or $state.config -ne $cfgText) {
@@ -161,6 +178,20 @@ while ($true) {
         $note = "Error: $($_.Exception.Message)"
         Write-AgentLog $note
     }
+    try {
+        if ((Test-Path $ServerLog) -and (Get-PlayerCount (Get-Content $ServerLog -Tail 4000 -ErrorAction SilentlyContinue)) -gt 0) { $lastBusy = Get-Date }
+        $idleLimit = Get-IdleStopMinutes $cfg
+        $idleFor = ((Get-Date) - $lastBusy).TotalMinutes
+        if ($idleLimit -gt 0 -and $idleFor -ge $idleLimit -and (Test-IsGcs $Bucket)) {
+            $note = "Stopping the VM: no players for $idleLimit minutes (CloudServer.ps1 -Start brings it back)."
+            Write-AgentLog $note
+            Publish-Status $state $cfg $note
+            Stop-Server $state
+            Save-State $state
+            Stop-Computer -Force
+            break
+        }
+    } catch { Write-AgentLog "Idle check failed: $($_.Exception.Message)" }
     if (((Get-Date) - $lastStatus).TotalSeconds -ge 30 -or $note -or $Once) {
         try { Publish-Status $state $cfg $note } catch { Write-AgentLog "Could not publish the status: $($_.Exception.Message)" }
         $lastStatus = Get-Date

@@ -18,6 +18,7 @@ param(
     [int]$SquadsPerTeam = 0,
     [switch]$NoBots,
     [switch]$Bots,
+    [int]$IdleStop = -1,       # minutes with no players before the VM stops itself; 0 = never
     [string]$Config = ""
 )
 
@@ -30,17 +31,25 @@ if ($Start -or $Stop) {
     if (-not $Cloud) { "Test config: no VM to start or stop."; return }
     if ($Start) {
         "Starting $($Cfg.vm)..."
-        Invoke-Gcloud compute instances start $Cfg.vm --zone=$Cfg.zone --project=$Cfg.project --quiet | Out-Null
-        "Started. Windows boots and the server loads in about 2-3 minutes; check with ./Scripts/Playtest/CloudServer.ps1"
+        Invoke-Gcloud compute instances start $Cfg.vm "--zone=$($Cfg.zone)" "--project=$($Cfg.project)" --quiet | Out-Null
+        # Without a reserved IP the address is new at every start: tell friends' Join.bat (latest.json).
+        $Ip = Get-VmAddress $Cfg
+        Set-ServerAddress $Cfg $Ip $Config
+        "Started at $($Ip):$($Cfg.port). Windows boots and the server loads in about 2-3 minutes; check with ./Scripts/Playtest/CloudServer.ps1"
+        $S = Read-BucketText (Join-BucketPath $Cfg.serverBucket "server.json")
+        $S = if ($S) { $S | ConvertFrom-Json } else { $null }
+        $Idle = if ($S -and $S.PSObject.Properties["idleStopMinutes"]) { [int]$S.idleStopMinutes } else { 45 }
+        if ($Idle -gt 0) { "It stops itself after $Idle minutes with no players (change with -IdleStop <minutes>); stop it sooner with -Stop." }
+        else { "Idle stop is off (-IdleStop 0): remember to stop it with -Stop." }
     } else {
         "Stopping $($Cfg.vm)..."
-        Invoke-Gcloud compute instances stop $Cfg.vm --zone=$Cfg.zone --project=$Cfg.project --quiet | Out-Null
-        "Stopped. You now pay only for the disk and the reserved IP."
+        Invoke-Gcloud compute instances stop $Cfg.vm "--zone=$($Cfg.zone)" "--project=$($Cfg.project)" --quiet | Out-Null
+        "Stopped. You now pay only for the disk$(if ($Cfg.staticIp) { ' and the reserved IP' })."
     }
     return
 }
 
-if ($Players -gt 0 -or $SquadsPerTeam -gt 0 -or $NoBots -or $Bots) {
+if ($Players -gt 0 -or $SquadsPerTeam -gt 0 -or $NoBots -or $Bots -or $IdleStop -ge 0) {
     $Text = Read-BucketText (Join-BucketPath $Cfg.serverBucket "server.json")
     if (-not $Text) { throw "Nothing deployed yet: run ./Scripts/Playtest/Release.ps1 first." }
     $S = $Text | ConvertFrom-Json
@@ -48,8 +57,10 @@ if ($Players -gt 0 -or $SquadsPerTeam -gt 0 -or $NoBots -or $Bots) {
     if ($SquadsPerTeam -gt 0) { $S.squadsPerTeam = $SquadsPerTeam }
     if ($NoBots) { $S.noBots = $true }
     if ($Bots) { $S.noBots = $false }
+    if ($IdleStop -ge 0) { $S | Add-Member -NotePropertyName idleStopMinutes -NotePropertyValue $IdleStop -Force }
     Write-BucketText ($S | ConvertTo-Json) (Join-BucketPath $Cfg.serverBucket "server.json")
-    "Settings saved: starts at $($S.players) player(s), $($S.squadsPerTeam) squad(s) per team, bots $(if ($S.noBots) {'off'} else {'on'})."
+    $IdleNow = if ($S.PSObject.Properties["idleStopMinutes"]) { [int]$S.idleStopMinutes } else { 45 }
+    "Settings saved: starts at $($S.players) player(s), $($S.squadsPerTeam) squad(s) per team, bots $(if ($S.noBots) {'off'} else {'on'}), idle stop $(if ($IdleNow -gt 0) { "$IdleNow min" } else { 'off' })."
     "The server restarts with them within ~15 s (a match in progress ends)."
     return
 }
@@ -62,11 +73,12 @@ if ($Log) {
 }
 
 # Status.
-"Server address: $($Cfg.ip):$($Cfg.port)"
 if ($Cloud) {
-    $VmStatus = (Invoke-Gcloud compute instances describe $Cfg.vm --zone=$Cfg.zone --project=$Cfg.project --format="value(status)").Trim()
+    $VmStatus = (Invoke-Gcloud compute instances describe $Cfg.vm "--zone=$($Cfg.zone)" "--project=$($Cfg.project)" --format="value(status)").Trim()
+    if ($VmStatus -eq "RUNNING") { Set-ServerAddress $Cfg (Get-VmAddress $Cfg) $Config }
     "VM: $VmStatus$(if ($VmStatus -ne 'RUNNING') { '  (start it with -Start)' })"
 }
+"Server address: $($Cfg.ip):$($Cfg.port)$(if ($Cloud -and -not $Cfg.staticIp) { '  (changes at every start)' })"
 $StatusText = Read-BucketText (Join-BucketPath $Cfg.serverBucket "status/status.json")
 $LatestText = Read-BucketText (Join-BucketPath $Cfg.clientBucket "latest.json")
 if (-not $StatusText) { "No status from the VM yet (it reports every 30 s once its agent runs)."; return }

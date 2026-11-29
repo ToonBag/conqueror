@@ -19,7 +19,8 @@ param(
     [string]$Region = "europe-west2",          # London
     [string]$Zone = "europe-west2-b",
     [string]$MachineType = "e2-standard-2",    # 2 vCPU, 8 GB
-    [int]$DiskGB = 100,
+    [int]$DiskGB = 64,                         # Windows ~25 GB + engine ~15 GB + project; the image needs 50+
+    [switch]$StaticIp,                         # reserve a fixed IP (~$7/month even while stopped); default: a new one per start
     [string]$Name = "squad-playtest",
     [int]$Port = 17777
 )
@@ -76,13 +77,20 @@ for ($try = 1; ; $try++) {
     }
 }
 
-$IpName = "$Name-ip"
-if (-not (Test-Exists compute addresses describe $IpName --region=$Region)) {
-    "Reserving a static IP address..."
-    Invoke-Gcloud compute addresses create $IpName --region=$Region --quiet | Out-Null
+# Default: no reserved IP (it is billed even while the VM is stopped). The VM gets a new address at every start,
+# and CloudServer.ps1 -Start writes it into latest.json, where friends' Join.bat reads it.
+$Ip = ""
+$AddressArgs = @()
+if ($StaticIp) {
+    $IpName = "$Name-ip"
+    if (-not (Test-Exists compute addresses describe $IpName --region=$Region)) {
+        "Reserving a static IP address..."
+        Invoke-Gcloud compute addresses create $IpName --region=$Region --quiet | Out-Null
+    }
+    $Ip = (Invoke-Gcloud compute addresses describe $IpName --region=$Region --format="value(address)").Trim()
+    $AddressArgs = @("--address=$Ip")
+    "Server address: $Ip"
 }
-$Ip = (Invoke-Gcloud compute addresses describe $IpName --region=$Region --format="value(address)").Trim()
-"Server address: $Ip"
 
 $RuleName = "$Name-udp-$Port"
 if (-not (Test-Exists compute firewall-rules describe $RuleName)) {
@@ -101,7 +109,7 @@ if (-not (Test-Exists compute instances describe $Name --zone=$Zone)) {
     Invoke-Gcloud compute instances create $Name --zone=$Zone --machine-type=$MachineType `
         --image-family=windows-2022 --image-project=windows-cloud `
         --boot-disk-size="${DiskGB}GB" --boot-disk-type=pd-balanced `
-        --address=$Ip --tags=$Name --scopes=storage-rw `
+        @AddressArgs --tags=$Name --scopes=storage-rw `
         --metadata="squad-bucket=$ServerBucket" `
         "--metadata-from-file=windows-startup-script-ps1=$(Join-Path $PSScriptRoot 'Cloud\VmStartup.ps1')" --quiet | Out-Null
 } else {
@@ -111,13 +119,15 @@ if (-not (Test-Exists compute instances describe $Name --zone=$Zone)) {
 }
 
 $Config = [ordered]@{
-    project = $ProjectId; region = $Region; zone = $Zone; vm = $Name; ip = $Ip; port = $Port
+    project = $ProjectId; region = $Region; zone = $Zone; vm = $Name; ip = $Ip; port = $Port; staticIp = [bool]$StaticIp
     serverBucket = $ServerBucket; clientBucket = $ClientBucket
     clientBaseUrl = "https://storage.googleapis.com/$ProjectId-squad-client"
 }
 $ConfigPath = Join-Path $PSScriptRoot "cloud.json"
+if (-not $StaticIp) { $Config.ip = Get-VmAddress ([pscustomobject]$Config) }
 Set-Content -Path $ConfigPath -Value ($Config | ConvertTo-Json) -Encoding UTF8
 ""
 "Done. Wrote $ConfigPath."
 "Next: ./Scripts/Playtest/Release.ps1 (the first one uploads the engine, ~15 GB, and takes a while)."
-"The VM is running and costs money until you stop it: ./Scripts/Playtest/CloudServer.ps1 -Stop"
+"The new VM runs until it stops itself (30 min after boot with nothing released yet, or 45 min with no players),"
+"or stop it now: ./Scripts/Playtest/CloudServer.ps1 -Stop"

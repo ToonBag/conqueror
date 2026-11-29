@@ -20,18 +20,20 @@ bypasses it for its own launcher.
 
 | Piece | What it does |
 |---|---|
-| Windows Server VM (`e2-standard-2`, London) | Runs the dedicated server. Its agent (`Scripts/Playtest/Cloud/VmAgent.ps1`) keeps it on the newest build, restarts it if it crashes, and reports status. |
-| Static IP + firewall rule | A fixed address open on UDP 17777 to everyone, so there are no friends' IPs to list. |
+| Windows Server VM (`e2-standard-2`, 64 GB disk, London) | Runs the dedicated server. Its agent (`Scripts/Playtest/Cloud/VmAgent.ps1`) keeps it on the newest build, restarts it if it crashes, reports status, and shuts the VM down after 45 minutes with no players. |
+| Firewall rule | UDP 17777 open to everyone, so there are no friends' IPs to list. The VM gets a new address at every start; `CloudServer.ps1 -Start` writes it into `latest.json`, where friends' `Join.bat` reads it (`CloudSetup.ps1 -StaticIp` reserves a fixed one instead, ~$7/month). |
 | `<project>-squad-server` bucket (private) | The server's files (engine ~15 GB once, project files per build), its settings (`server.json`) and status. |
 | `<project>-squad-client` bucket | Game zips and `latest.json`, readable by anyone with the link (not listable). |
 
 Strangers who find the address can join a match but can't reach anything else: the VM holds nothing personal.
 Matches restart 30 s after a result, or as soon as every player has left.
 
-**Cost** (approximate; check Google's pricing calculator): about $0.15–0.20 an hour while the VM runs
-(including the Windows licence), so a 3-hour session costs well under $1. When stopped you still pay for the
-disk (~$10/month) and the reserved IP (~$7/month). Each friend downloading a 550 MB build costs about $0.07.
-New Google Cloud accounts usually get free trial credit. **Stop the VM after each session.**
+**Cost** (approximate; check Google's pricing calculator): about $0.18 an hour while the VM runs (including
+the Windows licence and its address), so a 3-hour session costs well under $1. When stopped you pay only for
+the disk (~$7/month) and the stored files (~$0.40/month). Each friend downloading a 550 MB build costs about
+$0.07. Stop the VM after each session (`-Stop`); if you forget, it stops itself after 45 minutes with no
+players (`CloudServer.ps1 -IdleStop <minutes>`, 0 = never). A new VM with nothing released stops itself
+30 minutes after boot. A budget alert in the Cloud console (Billing → Budgets & alerts) is a good safety net.
 
 ### Once: set up Google Cloud (about 30 minutes)
 
@@ -41,13 +43,14 @@ New Google Cloud accounts usually get free trial credit. **Stop the VM after eac
    credit still applies.
 2. Install the Google Cloud CLI for Windows (<https://cloud.google.com/sdk/docs/install>), then in a new
    PowerShell: `gcloud auth login`.
-3. Run the setup with your project ID. It creates the buckets, IP, firewall rule and VM, and writes
+3. Run the setup with your project ID. It creates the buckets, firewall rule and VM, and writes
    `Scripts/Playtest/cloud.json` (not committed: it names your project):
    ```powershell
    .\Scripts\Playtest\CloudSetup.ps1 -ProjectId squad-playtest-123456
    ```
 4. Publish the first build (below). The first one uploads the engine (~15 GB, about an hour on a typical home
-   upload) and the VM then downloads it (10–20 min).
+   upload), then start the VM (`CloudServer.ps1 -Start`): it downloads the engine (10–20 min) before the
+   server first starts. The VM only picks up releases while it runs; a stopped VM catches up at its next start.
 
 ### Each build: release
 
@@ -74,8 +77,10 @@ a mismatched client.
 ```
 
 - **Settings:** the match starts once 2 players have joined (a bot plays any empty squad). Change with
-  `CloudServer.ps1 -Players 4 -SquadsPerTeam 2` (2v2), `-NoBots` / `-Bots`; settings are kept for later
-  releases (`Release.ps1 -Players ...` sets them too). Changing them restarts the server.
+  `CloudServer.ps1 -Players 4 -SquadsPerTeam 2` (2v2), `-NoBots` / `-Bots`, `-IdleStop <minutes>`; settings
+  are kept for later releases (`Release.ps1 -Players ...` sets them too). Changing them restarts the server.
+- **Address:** new at every start. Friends' `Join.bat` picks it up from `latest.json`, so start the VM before
+  they run it. `CloudServer.ps1` prints the current one.
 - **New friends:** send them the newest zip (`Playtest\SquadCommand-Playtest-<build>.zip`, or the download
   link `Release.ps1` prints). After that, `Join.bat` keeps them up to date.
 - **Logs:** `CloudServer.ps1 -Log` shows the server log's end.
@@ -85,7 +90,8 @@ a mismatched client.
 - *Status says no report yet / stale:* the VM is still booting, or stopped. A brand-new VM waits for the first
   release, and after an engine upload it downloads ~15 GB before starting the server.
 - *Friend sees an offline map with a red box:* the box says why (an old build: run `Join.bat` again).
-- *Friend sees an offline map with no box:* the connection timed out: check the VM is running and the address.
+- *Friend sees an offline map with no box:* the connection timed out: check the VM is running (it may have
+  stopped itself when idle) and that the friend ran `Join.bat` after `-Start`, so it read the new address.
 - To look inside the VM: the agent's log is `C:\SquadServer\Logs\agent.log` and the server's
   `C:\SquadServer\Logs\Server.log`. You can open them over RDP (set a Windows password in the VM's page of
   the Cloud console and add a firewall rule for TCP 3389 from your own IP only).

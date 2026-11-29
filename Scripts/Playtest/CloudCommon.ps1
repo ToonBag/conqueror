@@ -19,6 +19,30 @@ function Read-CloudConfig([string]$Path) {
 
 function Test-IsGcs([string]$Bucket) { $Bucket -like "gs://*" }
 
+function Get-VmAddress($Cfg) {
+    # The VM's current external IP ("" while it is stopped). Without a reserved address (CloudSetup.ps1's
+    # default, to save the idle IP charge) it changes at every start.
+    if (-not (Test-IsGcs $Cfg.serverBucket)) { return $Cfg.ip }
+    $ip = Invoke-Gcloud compute instances describe $Cfg.vm "--zone=$($Cfg.zone)" "--project=$($Cfg.project)" `
+        --format="value(networkInterfaces[0].accessConfigs[0].natIP)"
+    ("$ip").Trim()
+}
+
+function Set-ServerAddress($Cfg, [string]$Ip, [string]$ConfigPath) {
+    # Records the server's address in cloud.json and in latest.json, where friends' Join.bat reads it.
+    if (-not $Ip -or $Ip -eq $Cfg.ip) { return }
+    $Cfg.ip = $Ip
+    if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot "cloud.json" }
+    Set-Content -Path $ConfigPath -Value ($Cfg | ConvertTo-Json) -Encoding UTF8
+    $LatestPath = Join-BucketPath $Cfg.clientBucket "latest.json"
+    $Text = Read-BucketText $LatestPath
+    if ($Text) {
+        $Latest = $Text | ConvertFrom-Json
+        $Latest.host = $Ip
+        Write-BucketText ($Latest | ConvertTo-Json) $LatestPath -Public -NoCache
+    }
+}
+
 function Join-BucketPath([string]$Bucket, [string]$Rel) {
     if (Test-IsGcs $Bucket) { return ($Bucket.TrimEnd("/") + "/" + $Rel.TrimStart("/")) }
     return (Join-Path $Bucket ($Rel -replace "/", "\"))
