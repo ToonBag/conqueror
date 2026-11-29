@@ -55,10 +55,7 @@ private:
 
 	UButton* SmallButton(const FString& Label, TFunction<void()> Fn, bool bEnabled = true);
 	/** Panel background that keeps clicks from falling through to the battlefield. */
-	UBorder* SolidPanel(UWidget* Child, const FMargin& InPadding);
-
-	UFUNCTION()
-	FEventReply SwallowClick(FGeometry Geometry, const FPointerEvent& MouseEvent);
+	UWidget* SolidPanel(UWidget* Child, const FMargin& InPadding);
 
 	UFUNCTION()
 	void OnReadyClicked();

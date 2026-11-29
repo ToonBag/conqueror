@@ -61,7 +61,7 @@ void ASquadPlayerController::ClientSupplyNotice_Implementation(const FString& Te
 	UE_LOG(LogTemp, Log, TEXT("Supply: %s"), *Text);
 	if (ASquadHUD* SquadHUD = Cast<ASquadHUD>(GetHUD()))
 	{
-		SquadHUD->AddNotice(Text, SquadUI::Brass);
+		SquadHUD->AddNotice(Text, SquadUI::Accent);
 	}
 }
 

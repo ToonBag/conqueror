@@ -2,6 +2,7 @@
 // (tools, team roles and planning rights, order requests), the plan marks on the minimap, and the plan notices.
 
 #include "SquadHUD.h"
+#include "SquadUIStyle.h"
 
 #include "CanvasItem.h"
 #include "GridManager.h"
@@ -37,16 +38,16 @@ namespace TacMap
 	constexpr int32 MaxNotices = 4;
 
 	const FLinearColor Backdrop(0.f, 0.f, 0.f, 0.6f);
-	const FLinearColor FrameBg(0.02f, 0.025f, 0.02f, 0.92f);
-	const FLinearColor PanelBg(0.03f, 0.035f, 0.03f, 0.94f);
-	const FLinearColor Border(1.f, 1.f, 1.f, 0.16f);
-	const FLinearColor Header(1.f, 0.85f, 0.4f);
-	const FLinearColor Text(0.9f, 0.9f, 0.9f);
-	const FLinearColor Dim(0.55f, 0.55f, 0.55f);
-	const FLinearColor Button(0.22f, 0.27f, 0.16f, 1.f);
-	const FLinearColor ButtonHover(0.36f, 0.45f, 0.22f, 1.f);
-	const FLinearColor ButtonActive(0.55f, 0.45f, 0.15f, 1.f);
-	const FLinearColor ButtonDisabled(0.15f, 0.15f, 0.15f, 1.f);
+	const FLinearColor FrameBg = SquadUI::PanelFill; // GDD §13.4: the style kit's tokens
+	const FLinearColor PanelBg = SquadUI::PanelFill;
+	const FLinearColor Border = SquadUI::Edge;
+	const FLinearColor Header = SquadUI::Accent;
+	const FLinearColor Text = SquadUI::TextHi;
+	const FLinearColor Dim = SquadUI::TextLo;
+	const FLinearColor Button = SquadUI::Hex(48, 38, 18, 0.95f);
+	const FLinearColor ButtonHover = SquadUI::Hex(120, 88, 30, 0.95f);
+	const FLinearColor ButtonActive = SquadUI::Hex(200, 146, 44, 1.f);
+	const FLinearColor ButtonDisabled = SquadUI::Hex(30, 34, 36, 0.9f);
 	const FLinearColor Back(0.f, 0.f, 0.f, 0.65f);
 	const FLinearColor Request(1.f, 0.7f, 0.1f, 1.f);
 	const FLinearColor Acknowledged(0.45f, 0.9f, 0.45f, 1.f);
@@ -669,7 +670,7 @@ void ASquadHUD::DrawTacticalMap(ASquadPlayerController& PC)
 	// ---- Backdrop, frame, the map, then the plan.
 	DrawRect(Backdrop, 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
 	const float FramePad = 6.f * S;
-	DrawRect(FrameBg, Xf.MapBox.Min.X - FramePad, Xf.MapBox.Min.Y - FramePad, MapW + 2.f * FramePad, MapH + 2.f * FramePad);
+	DrawGlass(Xf.MapBox.Min.X - FramePad, Xf.MapBox.Min.Y - FramePad, MapW + 2.f * FramePad, MapH + 2.f * FramePad, FrameBg); // GDD §13.4
 	DrawMapBase(PC, *Grid, Xf, S, Detail);
 
 	float MX = 0.f, MY = 0.f;
@@ -811,7 +812,7 @@ void ASquadHUD::DrawTacticalPanel(ASquadPlayerController& PC, const FBox2D& Side
 	PC.GetMousePosition(MX, MY);
 	const FVector2D Mouse(MX, MY);
 
-	DrawRect(PanelBg, SideBox.Min.X, SideBox.Min.Y, SideBox.GetSize().X, SideBox.GetSize().Y);
+	DrawGlass(SideBox.Min.X, SideBox.Min.Y, SideBox.GetSize().X, SideBox.GetSize().Y, PanelBg, true); // GDD §13.4
 	const float Pad = PanelPad * S;
 	const float X = SideBox.Min.X + Pad, Right = SideBox.Max.X - Pad, InnerW = Right - X;
 	const float RowH = RowHeight * S;
@@ -1137,33 +1138,6 @@ void ASquadHUD::UpdatePlanNotices(ASquadPlayerController& PC)
 	SeenAcknowledgedIds = MoveTemp(AckIds);
 }
 
-void ASquadHUD::DrawPlanNotices()
-{
-	using namespace TacMap;
-
-	if (Notices.Num() == 0)
-	{
-		return;
-	}
-	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
-	const float S = FMath::Clamp(Canvas->ClipY / 1080.f, 0.9f, 1.5f);
-	const float Time = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.f;
-	float Y = 58.f * S; // Below the VP hold timer.
-	for (int32 I = Notices.Num() - 1; I >= 0; --I)
-	{
-		const FNotice& N = Notices[I];
-		const float Age = Time - N.Time;
-		const float Alpha = FMath::Clamp((NoticeLifetime - Age) / 1.f, 0.f, 1.f) * FMath::Clamp(Age / 0.15f, 0.f, 1.f);
-		float TW = 0.f, TH = 0.f;
-		GetTextSize(N.Text, TW, TH, Font, 1.05f * S);
-		const float Pad = 8.f * S;
-		const float X = (Canvas->ClipX - TW) * 0.5f;
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.72f * Alpha), X - Pad, Y, TW + 2.f * Pad, TH + Pad);
-		DrawRect(WithAlpha(N.Color, Alpha), X - Pad, Y, 3.f * S, TH + Pad);
-		DrawText(N.Text, WithAlpha(N.Color, Alpha), X, Y + Pad * 0.5f, Font, 1.05f * S);
-		Y += TH + Pad + 4.f * S;
-	}
-}
 
 // ------------------------------------------------------------------------------------------------ Battlefield plan & command wheel (GDD §13.2)
 
@@ -1464,7 +1438,7 @@ void ASquadHUD::DrawCommandUI(ASquadPlayerController& PC)
 		const bool bHover = I == Menu.Hover;
 		const float Mid = -0.5f * PI + I * Step;
 		const float A0 = Mid - Step * 0.5f + 0.02f, A1 = Mid + Step * 0.5f - 0.02f; // Small gaps between slices.
-		const FLinearColor Fill = bHover ? FLinearColor(0.42f, 0.5f, 0.26f, 0.92f) : FLinearColor(0.04f, 0.05f, 0.04f, 0.82f);
+		const FLinearColor Fill = bHover ? SquadUI::Hex(120, 88, 30, 0.92f) : SquadUI::PanelFill;
 		const float O = bHover ? Outer * 1.06f : Outer;
 		constexpr int32 Sub = 8;
 		for (int32 K = 0; K < Sub; ++K)

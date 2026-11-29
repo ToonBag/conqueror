@@ -2,6 +2,7 @@
 // (DrawMapBase) is shared with the tactical map (GDD §13.1, SquadHUDTacticalMap.cpp).
 
 #include "SquadHUD.h"
+#include "SquadUIStyle.h"
 
 #include "CanvasItem.h"
 #include "CoverData.h"
@@ -40,13 +41,13 @@ namespace Minimap
 	constexpr float AllyRadius = 3.f;
 	constexpr float EnemyRadius = 3.5f;
 
-	const FLinearColor FrameBg(0.02f, 0.025f, 0.02f, 0.7f);
+	const FLinearColor FrameBg = SquadUI::PanelFill; // GDD §13.4: the style kit's tokens
 	const FLinearColor MapBg(0.01f, 0.012f, 0.01f, 0.82f);
-	const FLinearColor Border(1.f, 1.f, 1.f, 0.14f);
+	const FLinearColor Border = SquadUI::Edge;
 	const FLinearColor GridLine(1.f, 1.f, 1.f, 0.05f);
 	const FLinearColor CameraView(1.f, 1.f, 1.f, 0.35f);
 	const FLinearColor Outline(0.f, 0.f, 0.f, 0.7f);
-	const FLinearColor Gold(1.f, 0.85f, 0.4f, 1.f);
+	const FLinearColor Gold = SquadUI::Accent;
 	const FLinearColor Dead(0.55f, 0.55f, 0.55f, 0.7f);
 	const FLinearColor Enemy(1.f, 0.25f, 0.2f, 1.f);
 	const FLinearColor Request(1.f, 0.7f, 0.1f, 1.f);
@@ -339,7 +340,7 @@ void ASquadHUD::DrawMinimap(ASquadPlayerController& PC)
 	bMinimapVisible = true;
 	MinimapXf = Xf;
 
-	DrawRect(FrameBg, MinimapBox.Min.X, MinimapBox.Min.Y, MinimapBox.GetSize().X, MinimapBox.GetSize().Y);
+	DrawGlass(MinimapBox.Min.X, MinimapBox.Min.Y, MinimapBox.GetSize().X, MinimapBox.GetSize().Y, FrameBg); // GDD §13.4
 	DrawMapBase(PC, *Grid, Xf, S, 1.f);
 	DrawPlanOverlay(PC, Xf, S, 1.f, INDEX_NONE, false);
 

@@ -35,6 +35,18 @@ public:
 	virtual void DrawHUD() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	/**
+	 * GDD §13.4: canvas text in the SquadUI fonts. These hide AHUD's versions, so every canvas panel (minimap,
+	 * tactical map, menus, wheels) draws and measures text in the same faces as the UMG screens. The engine font
+	 * a call passes picks the face (the large font: condensed bold headings; the small one: regular, bold when
+	 * scaled up), its scale the size.
+	 */
+	void DrawText(const FString& Text, FLinearColor TextColor, float ScreenX, float ScreenY, UFont* Font = nullptr, float Scale = 1.f, bool bScalePosition = false);
+	void GetTextSize(const FString& Text, float& OutWidth, float& OutHeight, UFont* Font = nullptr, float Scale = 1.f) const;
+
+	/** GDD §13.4: a tactical-glass panel on the canvas (cut top-right and bottom-left corners, hairline edge, optional amber top line). */
+	void DrawGlass(float X, float Y, float W, float H, const FLinearColor& Fill, bool bAccentTop = false);
+
 	/** A short notice at the top of the screen (GDD §13.1), e.g. supplies received (GDD §10.7). */
 	void AddNotice(const FString& Text, const FLinearColor& Color);
 
@@ -163,17 +175,7 @@ private:
 	void DrawAimLines(ASquadPlayerController& PC);
 	/** GDD §13: dashed line along the route each of the player's moving soldiers is taking to its destination cell. */
 	void DrawMovePaths(ASquadPlayerController& PC);
-	void DrawSquadBar(ASquadPlayerController& PC);
-	void DrawSquadCard(const class ASoldier& Soldier, float X, float Y, float Width, float Height, float Scale, bool bHover);
-
-	/**
-	 * Kill feed (GDD §13), top right, newest on top: killer's rank [regiment] and name, how (rifle / grenade
-	 * icon) with the chance of the roll that killed, then the victim. Lines fade out after a few seconds.
-	 */
-	void DrawKillFeed(ASquadPlayerController& PC);
-
-	/** Top centre: which team holds every VP and the time left on the VP win timer; centre: the match result (GDD §11). */
-	void DrawMatchStatus(ASquadPlayerController& PC);
+	// The squad bar, kill feed, score bar / VP hold / result banner and notices are painted by USquadHUDWidget (UMG).
 
 	/** After a failed join (e.g. an out-of-date build): why, over the offline map the engine fell back to. */
 	void DrawJoinError();
@@ -189,6 +191,15 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<class USquadDeployWidget> DeployWidget;
+
+	/** GDD §13.4: the always-on UMG layer (squad bar, score bar, kill feed, notices). */
+	void UpdateHUDWidget(ASquadPlayerController& PC);
+
+	UPROPERTY(Transient)
+	TObjectPtr<class USquadHUDWidget> HUDWidget;
+
+	// The HUD widget lays out the squad cards and reads the notices.
+	friend class USquadHUDWidget;
 
 	/**
 	 * Minimap (GDD §13), bottom left: cover, victory points, deployment zones, the camera's view, the player's
@@ -308,7 +319,6 @@ private:
 	 * what this HUD saw last frame.
 	 */
 	void UpdatePlanNotices(ASquadPlayerController& PC);
-	void DrawPlanNotices();
 
 	FBox2D MinimapBox = FBox2D(ForceInit);
 	FBox2D MinimapExpandBox = FBox2D(ForceInit);

@@ -1,6 +1,7 @@
 // ASquadHUD: Build sub-wheel and buildable overlays (GDD §13.3).
 
 #include "SquadHUD.h"
+#include "SquadUIStyle.h"
 
 #include "CanvasItem.h"
 #include "Soldier.h"
@@ -67,7 +68,7 @@ void ASquadHUD::DrawBuildWheel(ASquadPlayerController& PC)
 		const float A0 = Mid - Step * 0.5f + 0.02f, A1 = Mid + Step * 0.5f - 0.02f;
 		// Greyed out (and never highlighted green) when it can't be placed here.
 		const FLinearColor Fill = !Item.bEnabled ? FLinearColor(0.08f, 0.08f, 0.08f, bHover ? 0.85f : 0.7f)
-			: bHover ? FLinearColor(0.42f, 0.5f, 0.26f, 0.92f) : FLinearColor(0.04f, 0.05f, 0.04f, 0.82f);
+			: bHover ? SquadUI::Hex(120, 88, 30, 0.92f) : SquadUI::PanelFill; // GDD §13.4
 		const float O = bHover ? Outer * 1.06f : Outer;
 		constexpr int32 Sub = 16;
 		for (int32 K = 0; K < Sub; ++K)
@@ -104,7 +105,7 @@ void ASquadHUD::DrawBuildWheel(ASquadPlayerController& PC)
 		const float Mid = -0.5f * PI + I * Step;
 		const FVector2D Slice = C + FVector2D(FMath::Cos(Mid), FMath::Sin(Mid)) * (Inner + Outer) * 0.5f;
 		const FString Name = FString::Printf(TEXT("%s  x%d"), *Item.Label, Item.SquadCount);
-		const FLinearColor NameColor = !Item.bEnabled ? FLinearColor(0.5f, 0.5f, 0.5f) : I == Menu.Hover ? FLinearColor::White : FLinearColor(0.85f, 0.85f, 0.85f);
+		const FLinearColor NameColor = !Item.bEnabled ? FLinearColor(0.5f, 0.5f, 0.5f) : I == Menu.Hover ? SquadUI::Accent : SquadUI::TextHi;
 		float TW = 0.f, TH = 0.f;
 		GetTextSize(Name, TW, TH, Font, 0.9f * S);
 		DrawText(Name, NameColor, Slice.X - TW * 0.5f, Slice.Y + 2.f * S, Font, 0.9f * S);

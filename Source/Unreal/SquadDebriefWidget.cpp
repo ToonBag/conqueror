@@ -153,7 +153,7 @@ int32 USquadScoreGraph::NativePaint(const FPaintArgs& Args, const FGeometry& Geo
 	{
 		const float Y = ToY(V);
 		Box(GridLayer, Left, Y, PlotW, 1.f, FLinearColor(1.f, 1.f, 1.f, V == 0.f ? 0.22f : 0.06f));
-		Text(GridLayer, FString::FromInt(FMath::RoundToInt(V)), 4.f, Y - 7.f, Muted);
+		Text(GridLayer, FString::FromInt(FMath::RoundToInt(V)), 4.f, Y - 7.f, TextFaint);
 	}
 	const float Minutes = Duration / 60.f;
 	const float TickMinutes = Minutes <= 6.f ? 1.f : Minutes <= 15.f ? 2.f : 5.f;
@@ -161,7 +161,7 @@ int32 USquadScoreGraph::NativePaint(const FPaintArgs& Args, const FGeometry& Geo
 	{
 		const float X = ToX(M * 60.f);
 		Box(GridLayer, X, Top, 1.f, PlotH, FLinearColor(1.f, 1.f, 1.f, 0.04f));
-		Text(GridLayer, FString::Printf(TEXT("%d:00"), FMath::RoundToInt(M)), X - 10.f, Size.Y - AxisH + 6.f, Muted);
+		Text(GridLayer, FString::Printf(TEXT("%d:00"), FMath::RoundToInt(M)), X - 10.f, Size.Y - AxisH + 6.f, TextFaint);
 	}
 
 	// ---- Reveal: the lines draw from left to right over 1.6 s.
@@ -190,7 +190,7 @@ int32 USquadScoreGraph::NativePaint(const FPaintArgs& Args, const FGeometry& Geo
 			Box(LineLayer, X0, StripY + StripH - AxisH2, W, AxisH2, TeamColor(ESquadTeam::Axis) * FLinearColor(1.f, 1.f, 1.f, 0.75f));
 		}
 	}
-	Text(GridLayer, TEXT("VP"), 4.f, StripY, Muted, 8);
+	Text(GridLayer, TEXT("VP"), 4.f, StripY, TextFaint, 8);
 
 	// ---- Score lines, the local team's drawn last (on top) and brighter.
 	for (const ESquadTeam Team : { LocalTeam == ESquadTeam::Allies ? ESquadTeam::Axis : ESquadTeam::Allies, LocalTeam })
@@ -229,15 +229,15 @@ int32 USquadScoreGraph::NativePaint(const FPaintArgs& Args, const FGeometry& Geo
 		const float Y = ToY(ScoreAt(Idx(E.Team), E.Time));
 		if (E.Type == EMatchEventType::Capture)
 		{
-			Box(MarkLayer, X - 6.f, Y - 6.f, 12.f, 12.f, Brass);
+			Box(MarkLayer, X - 6.f, Y - 6.f, 12.f, 12.f, Accent);
 			Box(MarkLayer + 1, X - 4.f, Y - 4.f, 8.f, 8.f, TeamColor(E.Team));
 			FString Letter = E.Label;
 			Letter.RemoveFromStart(TEXT("VP "));
-			Text(MarkLayer + 1, Letter, X - 4.f, Y - 22.f, Brass, 9);
+			Text(MarkLayer + 1, Letter, X - 4.f, Y - 22.f, Accent, 9);
 		}
 		else
 		{
-			const FLinearColor Color = E.Type == EMatchEventType::TeamKill ? PaperDim : TeamText(E.Team);
+			const FLinearColor Color = E.Type == EMatchEventType::TeamKill ? TextLo : TeamText(E.Team);
 			Box(MarkLayer, X - 2.5f, Y - 2.5f, 5.f, 5.f, Color);
 			Box(MarkLayer, X - 0.5f, PlotBottom - 6.f, 1.f, 6.f, Color * FLinearColor(1.f, 1.f, 1.f, 0.6f)); // Tick on the axis.
 		}
@@ -305,9 +305,9 @@ void USquadDebriefWidget::BuildTree()
 		AddH(Scores, BuildScoreCard(ESquadTeam::Allies), true, FMargin(0.f), VAlign_Fill);
 		{
 			UVerticalBox* Mid = Tree.ConstructWidget<UVerticalBox>();
-			AddV(Mid, MakeText(Tree, TEXT("VS"), EFont::Display, 22, Muted, ETextJustify::Center), FMargin(0.f, 30.f, 0.f, 6.f), false, HAlign_Center);
-			AddV(Mid, MakeText(Tree, Clock(Debrief.Duration), EFont::Numeric, 16, PaperDim, ETextJustify::Center), FMargin(0.f), false, HAlign_Center);
-			AddV(Mid, MakeText(Tree, TEXT("MATCH TIME"), EFont::Label, 8, Muted, ETextJustify::Center), FMargin(0.f, 2.f), false, HAlign_Center);
+			AddV(Mid, MakeText(Tree, TEXT("VS"), EFont::Display, 22, TextFaint, ETextJustify::Center), FMargin(0.f, 30.f, 0.f, 6.f), false, HAlign_Center);
+			AddV(Mid, MakeText(Tree, Clock(Debrief.Duration), EFont::Numeric, 16, TextLo, ETextJustify::Center), FMargin(0.f), false, HAlign_Center);
+			AddV(Mid, MakeText(Tree, TEXT("MATCH TIME"), EFont::Label, 8, TextFaint, ETextJustify::Center), FMargin(0.f, 2.f), false, HAlign_Center);
 			AddH(Scores, Fixed(Tree, Mid, 120.f), false, FMargin(0.f), VAlign_Top);
 		}
 		AddH(Scores, BuildScoreCard(ESquadTeam::Axis), true, FMargin(0.f), VAlign_Fill);
@@ -331,8 +331,8 @@ void USquadDebriefWidget::BuildTree()
 	{
 		UHorizontalBox* Footer = Tree.ConstructWidget<UHorizontalBox>();
 		UHorizontalBox* Left = Tree.ConstructWidget<UHorizontalBox>();
-		AddH(Left, MakeBar(Tree, Olive, 4.f, 16.f), false, FMargin(0.f, 0.f, 10.f, 0.f));
-		FooterText = MakeText(Tree, TEXT(""), EFont::Label, 11, PaperDim);
+		AddH(Left, MakeBar(Tree, Good, 4.f, 16.f), false, FMargin(0.f, 0.f, 10.f, 0.f));
+		FooterText = MakeText(Tree, TEXT(""), EFont::Label, 11, TextLo);
 		AddH(Left, FooterText);
 		AddH(Footer, MakePanel(Tree, Left, FMargin(14.f, 8.f)), false);
 		AddH(Footer, Tree.ConstructWidget<USpacer>(), true);
@@ -354,7 +354,7 @@ UWidget* USquadDebriefWidget::BuildHeader()
 	UWidgetTree& Tree = *WidgetTree;
 	const bool bWon = !bDraw && WinningTeam == LocalTeam;
 	const FString Title = bDraw ? TEXT("DRAW") : bWon ? TEXT("VICTORY") : TEXT("DEFEAT");
-	const FLinearColor TitleColor = bDraw ? Paper : bWon ? Brass : Alarm;
+	const FLinearColor TitleColor = bDraw ? TextHi : bWon ? Accent : Danger;
 	const int32 A = FinalScore[0], X = FinalScore[1];
 	const TCHAR* Winner = TeamName(WinningTeam);
 	FString Reason;
@@ -371,14 +371,14 @@ UWidget* USquadDebriefWidget::BuildHeader()
 	{
 		UHorizontalBox* Kicker = Tree.ConstructWidget<UHorizontalBox>();
 		AddH(Kicker, MakeBar(Tree, Edge, 60.f, 1.f), false, FMargin(0.f, 0.f, 12.f, 0.f));
-		AddH(Kicker, MakeText(Tree, TEXT("AFTER-ACTION REPORT"), EFont::Label, 11, Muted));
+		AddH(Kicker, MakeText(Tree, TEXT("AFTER-ACTION REPORT"), EFont::Label, 11, TextFaint));
 		AddH(Kicker, MakeBar(Tree, Edge, 60.f, 1.f), false, FMargin(12.f, 0.f, 0.f, 0.f));
 		AddV(Box, Kicker, FMargin(0.f), false, HAlign_Center);
 	}
 	AddV(Box, MakeText(Tree, Title, EFont::Display, 64, TitleColor, ETextJustify::Center), FMargin(0.f, 2.f, 0.f, 0.f), false, HAlign_Center);
-	AddV(Box, MakeText(Tree, Reason.ToUpper(), EFont::Heading, 17, Paper, ETextJustify::Center), FMargin(0.f, 0.f, 0.f, 4.f), false, HAlign_Center);
+	AddV(Box, MakeText(Tree, Reason.ToUpper(), EFont::Heading, 17, TextHi, ETextJustify::Center), FMargin(0.f, 0.f, 0.f, 4.f), false, HAlign_Center);
 	const FString Meta = FString::Printf(TEXT("%s   |   %s   |   PLAYING %s"), *Debrief.MapName.ToUpper(), *Clock(Debrief.Duration), TeamName(LocalTeam));
-	AddV(Box, MakeText(Tree, Meta, EFont::Label, 10, Muted, ETextJustify::Center), FMargin(0.f), false, HAlign_Center);
+	AddV(Box, MakeText(Tree, Meta, EFont::Label, 10, TextFaint, ETextJustify::Center), FMargin(0.f), false, HAlign_Center);
 	AddV(Box, MakeBar(Tree, TitleColor * FLinearColor(1.f, 1.f, 1.f, 0.7f), 220.f, 2.f), FMargin(0.f, 12.f, 0.f, 0.f), false, HAlign_Center);
 	return Box;
 }
@@ -396,15 +396,15 @@ UWidget* USquadDebriefWidget::BuildScoreCard(ESquadTeam Team)
 		AddH(Head, MakeText(Tree, TeamName(Team), EFont::Heading, 20, TeamText(Team)));
 		if (bMine)
 		{
-			AddH(Head, Tag(Tree, TEXT("YOUR TEAM"), Brass), false, FMargin(10.f, 0.f, 0.f, 0.f));
+			AddH(Head, Tag(Tree, TEXT("YOUR TEAM"), Accent), false, FMargin(10.f, 0.f, 0.f, 0.f));
 		}
 		if (!bDraw && WinningTeam == Team)
 		{
-			AddH(Head, Tag(Tree, TEXT("WINNER"), Paper), false, FMargin(8.f, 0.f, 0.f, 0.f));
+			AddH(Head, Tag(Tree, TEXT("WINNER"), TextHi), false, FMargin(8.f, 0.f, 0.f, 0.f));
 		}
 		AddV(Content, Head, FMargin(0.f), false, bRight ? HAlign_Right : HAlign_Left);
 	}
-	UTextBlock* Score = MakeText(Tree, TEXT("0"), EFont::Display, 54, bMine ? Paper : PaperDim, bRight ? ETextJustify::Right : ETextJustify::Left);
+	UTextBlock* Score = MakeText(Tree, TEXT("0"), EFont::Display, 54, bMine ? TextHi : TextLo, bRight ? ETextJustify::Right : ETextJustify::Left);
 	(Team == ESquadTeam::Allies ? AlliedScoreText : AxisScoreText) = Score;
 	AddV(Content, Score, FMargin(0.f, -4.f, 0.f, 4.f), false, bRight ? HAlign_Right : HAlign_Left);
 
@@ -412,9 +412,9 @@ UWidget* USquadDebriefWidget::BuildScoreCard(ESquadTeam Team)
 	auto Line = [&](const FString& Label, const FString& Detail, const FString& Value)
 	{
 		UHorizontalBox* Row = Tree.ConstructWidget<UHorizontalBox>();
-		AddH(Row, MakeText(Tree, Label, EFont::Label, 10, PaperDim));
-		AddH(Row, MakeText(Tree, Detail, EFont::Body, 11, Muted), true, FMargin(10.f, 0.f));
-		AddH(Row, MakeText(Tree, Value, EFont::Numeric, 15, Paper, ETextJustify::Right));
+		AddH(Row, MakeText(Tree, Label, EFont::Label, 10, TextLo));
+		AddH(Row, MakeText(Tree, Detail, EFont::Body, 11, TextFaint), true, FMargin(10.f, 0.f));
+		AddH(Row, MakeText(Tree, Value, EFont::Numeric, 15, TextHi, ETextJustify::Right));
 		AddV(Content, Row, FMargin(0.f, 2.f));
 	};
 	AddV(Content, MakeBar(Tree, Edge, 0.f, 1.f), FMargin(0.f, 2.f, 0.f, 4.f));
@@ -446,7 +446,7 @@ UWidget* USquadDebriefWidget::BuildScoreCard(ESquadTeam Team)
 	{
 		AddH(Card, Stripe, false, FMargin(0.f), VAlign_Fill);
 	}
-	AddH(Card, MakePanel(Tree, Content, FMargin(18.f, 12.f), PanelFill, bMine ? Brass * FLinearColor(1.f, 1.f, 1.f, 0.5f) : Edge), true, FMargin(0.f), VAlign_Fill);
+	AddH(Card, MakePanel(Tree, Content, FMargin(18.f, 12.f), PanelFill, bMine ? Accent * FLinearColor(1.f, 1.f, 1.f, 0.5f) : Edge, bMine), true, FMargin(0.f), VAlign_Fill);
 	if (bRight)
 	{
 		AddH(Card, Stripe, false, FMargin(0.f), VAlign_Fill);
@@ -464,13 +464,13 @@ UWidget* USquadDebriefWidget::BuildGraphPanel()
 		auto Key = [&](const FLinearColor& Color, float W, float H, const FString& Label)
 		{
 			AddH(Head, MakeBar(Tree, Color, W, H), false, FMargin(18.f, 0.f, 6.f, 0.f));
-			AddH(Head, MakeText(Tree, Label, EFont::Label, 9, PaperDim));
+			AddH(Head, MakeText(Tree, Label, EFont::Label, 9, TextLo));
 		};
 		Key(TeamColor(ESquadTeam::Allies), 16.f, 3.f, TEXT("ALLIES"));
 		Key(TeamColor(ESquadTeam::Axis), 16.f, 3.f, TEXT("AXIS"));
-		Key(Paper, 5.f, 5.f, TEXT("KILL"));
-		Key(Brass, 9.f, 9.f, TEXT("VP CAPTURE"));
-		Key(Muted, 16.f, 9.f, TEXT("VP CONTROL"));
+		Key(TextHi, 5.f, 5.f, TEXT("KILL"));
+		Key(Accent, 9.f, 9.f, TEXT("VP CAPTURE"));
+		Key(TextFaint, 16.f, 9.f, TEXT("VP CONTROL"));
 		AddV(Content, Head, FMargin(0.f, 0.f, 0.f, 8.f));
 	}
 	USquadScoreGraph* Graph = Tree.ConstructWidget<USquadScoreGraph>(USquadScoreGraph::StaticClass());
@@ -479,7 +479,7 @@ UWidget* USquadDebriefWidget::BuildGraphPanel()
 	Height->SetHeightOverride(230.f);
 	Height->SetContent(Graph);
 	AddV(Content, Height);
-	return MakePanel(Tree, Content, FMargin(18.f, 12.f, 18.f, 8.f));
+	return MakePanel(Tree, Content, FMargin(18.f, 12.f, 18.f, 8.f), PanelFill, Edge, true);
 }
 
 UWidget* USquadDebriefWidget::BuildSquadRow(const FSquadDebriefRecord* R, bool bHeader)
@@ -493,29 +493,29 @@ UWidget* USquadDebriefWidget::BuildSquadRow(const FSquadDebriefRecord* R, bool b
 		UHorizontalBox* Who = Tree.ConstructWidget<UHorizontalBox>();
 		if (bHeader)
 		{
-			AddH(Who, MakeText(Tree, TEXT("SQUAD"), EFont::Label, 9, Muted));
+			AddH(Who, MakeText(Tree, TEXT("SQUAD"), EFont::Label, 9, TextFaint));
 		}
 		else
 		{
-			AddH(Who, MakeBar(Tree, bMine ? Brass : FLinearColor(0.f, 0.f, 0.f, 0.f), 3.f, 18.f), false, FMargin(0.f, 0.f, 8.f, 0.f));
+			AddH(Who, MakeBar(Tree, bMine ? Accent : FLinearColor(0.f, 0.f, 0.f, 0.f), 3.f, 18.f), false, FMargin(0.f, 0.f, 8.f, 0.f));
 			if (!R->Role.IsEmpty())
 			{
-				AddH(Who, Tag(Tree, R->Role, Brass), false, FMargin(0.f, 0.f, 6.f, 0.f));
+				AddH(Who, Tag(Tree, R->Role, Accent), false, FMargin(0.f, 0.f, 6.f, 0.f));
 			}
 			if (R->bBot)
 			{
-				AddH(Who, Tag(Tree, TEXT("BOT"), Muted), false, FMargin(0.f, 0.f, 6.f, 0.f));
+				AddH(Who, Tag(Tree, TEXT("BOT"), TextFaint), false, FMargin(0.f, 0.f, 6.f, 0.f));
 			}
 			else if (!R->Rank.IsEmpty())
 			{
-				AddH(Who, MakeText(Tree, R->Rank, EFont::Label, 9, PaperDim), false, FMargin(0.f, 0.f, 6.f, 0.f));
+				AddH(Who, MakeText(Tree, R->Rank, EFont::Label, 9, TextLo), false, FMargin(0.f, 0.f, 6.f, 0.f));
 			}
 			FString Name = R->Name;
 			if (!R->Regiment.IsEmpty())
 			{
 				Name = FString::Printf(TEXT("[%s] %s"), *R->Regiment, *Name);
 			}
-			AddH(Who, MakeText(Tree, Name, EFont::Body, 13, bMine ? Paper : FMath::Lerp(PaperDim, Paper, 0.5f)));
+			AddH(Who, MakeText(Tree, Name, EFont::Body, 13, bMine ? TextHi : FMath::Lerp(TextLo, TextHi, 0.5f)));
 		}
 		AddH(Row, Who, true);
 	}
@@ -526,36 +526,36 @@ UWidget* USquadDebriefWidget::BuildSquadRow(const FSquadDebriefRecord* R, bool b
 	};
 	if (bHeader)
 	{
-		Cell(TEXT("K"), Muted, 48.f);
-		Cell(TEXT("TK"), Muted, 48.f);
-		Cell(TEXT("LOST"), Muted, 56.f);
-		Cell(TEXT("CAP"), Muted, 48.f);
-		Cell(TEXT("PTS"), Muted, 56.f);
-		Cell(TEXT("ELO"), Muted, 86.f);
+		Cell(TEXT("K"), TextFaint, 48.f);
+		Cell(TEXT("TK"), TextFaint, 48.f);
+		Cell(TEXT("LOST"), TextFaint, 56.f);
+		Cell(TEXT("CAP"), TextFaint, 48.f);
+		Cell(TEXT("PTS"), TextFaint, 56.f);
+		Cell(TEXT("ELO"), TextFaint, 86.f);
 	}
 	else
 	{
-		Cell(FString::FromInt(R->Kills), Paper, 48.f);
-		Cell(FString::FromInt(R->TeamKills), R->TeamKills > 0 ? Alarm : Muted, 48.f);
-		Cell(FString::FromInt(R->Losses), R->Losses > 0 ? PaperDim : Muted, 56.f);
-		Cell(FString::FromInt(R->Captures), R->Captures > 0 ? Paper : Muted, 48.f);
-		Cell(FString::FromInt(R->KillPoints), Brass, 56.f);
+		Cell(FString::FromInt(R->Kills), TextHi, 48.f);
+		Cell(FString::FromInt(R->TeamKills), R->TeamKills > 0 ? Danger : TextFaint, 48.f);
+		Cell(FString::FromInt(R->Losses), R->Losses > 0 ? TextLo : TextFaint, 56.f);
+		Cell(FString::FromInt(R->Captures), R->Captures > 0 ? TextHi : TextFaint, 48.f);
+		Cell(FString::FromInt(R->KillPoints), Accent, 56.f);
 		if (R->bBot)
 		{
-			Cell(TEXT("-"), Muted, 86.f);
+			Cell(TEXT("-"), TextFaint, 86.f);
 		}
 		else if (R->bEloKnown)
 		{
-			Cell(FString::Printf(TEXT("%+d"), R->EloChange), R->EloChange >= 0 ? Olive : Alarm, 86.f);
+			Cell(FString::Printf(TEXT("%+d"), R->EloChange), R->EloChange >= 0 ? Good : Danger, 86.f);
 		}
 		else
 		{
 			// GDD §14.4: the post-match ELO service doesn't exist yet.
-			AddH(Row, Fixed(Tree, MakeText(Tree, TEXT("PENDING"), EFont::Label, 8, Muted, ETextJustify::Center), 86.f));
+			AddH(Row, Fixed(Tree, MakeText(Tree, TEXT("PENDING"), EFont::Label, 8, TextFaint, ETextJustify::Center), 86.f));
 		}
 	}
 	return MakePanel(Tree, Row, FMargin(8.f, bHeader ? 2.f : 5.f), bHeader ? FLinearColor(0.f, 0.f, 0.f, 0.f) : (bMine ? PanelRaised : FLinearColor(1.f, 1.f, 1.f, 0.02f)),
-		bHeader ? FLinearColor(0.f, 0.f, 0.f, 0.f) : (bMine ? Brass * FLinearColor(1.f, 1.f, 1.f, 0.45f) : FLinearColor(0.f, 0.f, 0.f, 0.f)));
+		bHeader ? FLinearColor(0.f, 0.f, 0.f, 0.f) : (bMine ? Accent * FLinearColor(1.f, 1.f, 1.f, 0.45f) : FLinearColor(0.f, 0.f, 0.f, 0.f)));
 }
 
 UWidget* USquadDebriefWidget::BuildSquadTable(ESquadTeam Team)

@@ -1,7 +1,11 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.76 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.78 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.78):** New UI look: **tactical glass** (§13.4; no gameplay change), applied to every screen: HUD layer, minimap, tactical map, loot and context menus, wheels, audio controls, pre-deployment and debrief. Dark glass panels with cut corners and amber accent lines, amber / teal / orange / red status colours, Rajdhani and IBM Plex Mono (OFL fonts, now in `Content/UI/Fonts`), zero-padded monospaced numbers, a segmented stress meter, an amber match-clock window.
+
+> **Changelog (v0.77):** HUD restyled in the field-report style (§13.4; no gameplay change). The squad bar, score bar, VP hold strip, kill feed and notices are now one UMG layer: same information and layout, olive-black panels with brass edges (brass on the selected card), condensed headings and Roboto numbers. The minimap, tactical map, loot and context menus, wheels and audio controls stay on the canvas but share the palette and fonts. The result banner now says "Preparing after-action report" until the debrief (§11.4) arrives.
 
 > **Changelog (v0.76):** Pre-deployment implemented (§10.7). Every match now opens with it (default 180 s, `squad.DeployTime`; bot-only batches and `WatchAIMatch.ps1` skip it unless run with `-Deploy`). The pool, hand-outs and fitting work as specified, with buttons instead of drag and drop: the CO / XO use **+ / −** on the SUPPLY panel (left of the screen; the tactical map moves over), players use **FIT 1–4** and **×** on the LOADOUT panel (Tab). Leftover C4 is lost (buildables can't be looted yet). The test-only MG / SMG soldiers (§6.1, §6.2) are now off by default. Not yet: shading outside the DZ. Small teams get no guns: with one squad the per-squad rates round down to 0 MGs and 0 SMGs (open question).
 
@@ -1038,12 +1042,12 @@ Buildables are things a soldier places on a weakened wall (§9.4): **C4** (§7.2
 
 ### 13.4 UI Technology & Style
 
-**Technology.** In-game screens are **UMG widgets built in C++** (no Blueprint widget assets), on one shared style kit (`SquadUIStyle.h`). The existing HUD (squad bar, minimap, tactical map, kill feed, menus) is still drawn on the canvas (`ASquadHUD`) and moves to UMG screen by screen; the debrief (§11.4) is the first UMG screen. While a full-screen UMG screen is up, the canvas HUD stays hidden.
+**Technology.** In-game screens are **UMG widgets built in C++** (no Blueprint widget assets), on one shared style kit (`SquadUIStyle.h`). Full screens (debrief §11.4, pre-deployment §10.7) are composed from UMG panels. The always-on HUD layer (`USquadHUDWidget`, since v0.77) paints the **squad bar, score bar, VP hold strip, kill feed and notices** with Slate in the same style; it takes no clicks and tells the HUD where the squad cards are, so selecting soldiers works as before. The **minimap, tactical map, loot and context menus, command and build wheels and audio controls** are still drawn on the canvas (`ASquadHUD`) but use the same palette and fonts (canvas text goes through the SquadUI faces). While a full-screen UMG screen is up, the HUD layer and canvas panels stay hidden.
 
-**Style: a WW2 field report.** Dark olive-black panels, slightly see-through, with thin brass edges; headings in condensed bold spaced capitals with a brass tick and a rule; warm paper-white text; brass for highlights and victory, red for defeat and warnings, olive for good news; team colours (§10.3) as stripes and accents, lightened for text. Numbers use a condensed bold face. Screens open with short motion (counting scores, lines drawing in).
+**Style: tactical glass** (chosen in v0.78 from eight mock-ups). Dark see-through glass panels (near-black blue-grey) with a hairline light edge and two **cut corners** (top right, bottom left); key panels (selected squad card, banners, menus, the tactical map side panel, the debrief graph) carry a 2-pixel **amber line** along the top. Amber is the accent: selection, headings ticks, the match clock window, primary buttons (solid amber, dark text), victory. **Teal** for good states (active, cover, ready), **orange** for warnings, **red** for danger and defeat; team colours (§10.3) as stripes and text. Numbers are monospaced and zero-padded (ammo `08 /062`, squad `01`, score `024`); bars are segmented (stress: 10 segments), empty ammo rounds are outlined. Screens open with short motion (counting scores, lines drawing in).
 
 - **Palette, fonts and builders** (panel, section header, button, tag, bar) live in the style kit: change the look there, not per screen.
-- **Fonts:** for now the engine's Roboto faces (Black for titles, Bold Condensed for headings and numbers, Bold for labels, Regular for text). _Open:_ a licensed WW2 stencil / typewriter face to replace the titles and headings.
+- **Fonts:** **Rajdhani** (Medium, SemiBold, Bold) for words and **IBM Plex Mono** (Medium, SemiBold) for numbers, both SIL Open Font License, as .ttf files in `Content/UI/Fonts` (licences alongside). The style kit builds runtime font assets from them (no editor import), used by the UMG screens and the canvas alike; packaged builds stage the folder (`DirectoriesToAlwaysStageAsUFS`). If the files are missing it falls back to the engine's Roboto.
 
 ## 14. Server-Side Architecture (Google Cloud Platform)
 

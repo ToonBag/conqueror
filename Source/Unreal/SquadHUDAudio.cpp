@@ -2,6 +2,7 @@
 // the volume in percent. Clicks are handled by ASquadPlayerController::HandleAudioMouse.
 
 #include "SquadHUD.h"
+#include "SquadUIStyle.h"
 
 #include "CanvasItem.h"
 #include "SquadHUDDraw.h"
@@ -23,13 +24,13 @@ namespace SquadAudioWidget
 	constexpr float KnobRadius = 6.f;
 	constexpr float LabelWidth = 46.f;
 
-	const FLinearColor Background(0.02f, 0.02f, 0.03f, 0.6f);
-	const FLinearColor ButtonFill(0.16f, 0.17f, 0.2f, 0.9f);
-	const FLinearColor ButtonHover(0.28f, 0.3f, 0.36f, 0.95f);
-	const FLinearColor Icon(0.9f, 0.9f, 0.9f, 1.f);
+	const FLinearColor Background = SquadUI::PanelFill; // GDD §13.4: the style kit's tokens
+	const FLinearColor ButtonFill = SquadUI::Hex(48, 38, 18, 0.9f);
+	const FLinearColor ButtonHover = SquadUI::Hex(120, 88, 30, 0.95f);
+	const FLinearColor Icon = SquadUI::TextHi;
 	const FLinearColor MutedRed(0.95f, 0.3f, 0.25f, 1.f);
 	const FLinearColor TrackBack(1.f, 1.f, 1.f, 0.18f);
-	const FLinearColor TrackFill(1.f, 0.78f, 0.3f, 0.95f);
+	const FLinearColor TrackFill = SquadUI::Accent;
 	const FLinearColor TrackFillMuted(0.6f, 0.6f, 0.6f, 0.5f);
 }
 
@@ -71,7 +72,7 @@ void ASquadHUD::DrawAudioControls(ASquadPlayerController& PC)
 	const float W = (Pad + ButtonSize + 2.f * Pad + KnobRadius + TrackWidth + KnobRadius + 2.f * Pad + LabelWidth) * S;
 	AudioPanelBox = FBox2D(FVector2D(X0, Y0), FVector2D(X0 + W, Y0 + H));
 	bAudioVisible = true;
-	DrawRect(Background, X0, Y0, W, H);
+	DrawGlass(X0, Y0, W, H, Background); // GDD §13.4
 
 	// Mute button with a speaker icon: sound waves when on, a red cross when muted.
 	const float BS = ButtonSize * S;
