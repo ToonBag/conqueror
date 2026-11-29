@@ -1,7 +1,13 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.73 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.76 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.76):** Pre-deployment implemented (§10.7). Every match now opens with it (default 180 s, `squad.DeployTime`; bot-only batches and `WatchAIMatch.ps1` skip it unless run with `-Deploy`). The pool, hand-outs and fitting work as specified, with buttons instead of drag and drop: the CO / XO use **+ / −** on the SUPPLY panel (left of the screen; the tactical map moves over), players use **FIT 1–4** and **×** on the LOADOUT panel (Tab). Leftover C4 is lost (buildables can't be looted yet). The test-only MG / SMG soldiers (§6.1, §6.2) are now off by default. Not yet: shading outside the DZ. Small teams get no guns: with one squad the per-squad rates round down to 0 MGs and 0 SMGs (open question).
+
+> **Changelog (v0.75):** Pre-deployment phase specified (§10.7; not yet implemented, numbers provisional). Every match opens with both teams locked in their DZs for a per-map time (default **180 s**; it drops to a 10 s countdown once every player on both teams is READY). Nobody can fight, and the match clock, VPs and score wait. The CO and XO plan the match and share out a **team supply pool**, set per map as amounts per squad (defaults per squad: 0.4 MG, 0.6 SMG, 2 ammo packs, 2 grenades, 1 medkit, 0.4 C4, rounded down), to the squads on a SUPPLY tab of the tactical map. Players fit their own soldiers from the squad stash in a LOADOUT panel; a fitted MG or SMG replaces the rifle. When the phase ends, stashes are fitted automatically and the pool's leftovers go into a **supply crate** in the DZ that either team can loot. Bot-only batches skip the phase by default. The match time limit (§11.3) now counts from the end of pre-deployment.
+
+> **Changelog (v0.74):** In-game UI moves to UMG; first screen is the debrief (§11.4, §13.4). **Debrief:** when a match ends, every player gets an after-action report in place of the old result banner: the result and how it was reached, each team's points by source (kill points, and each VP's points with time held and times taken), a match progression graph (both scores over time, kills and VP captures marked, a strip showing who held the VPs), and a table of every squad (role, rank, name, kills, team kills, losses, captures, kill points earned, ELO change), plus the restart countdown. "Hide report" folds it away to look at the battlefield. The server records it during the match and sends it only when the match ends. ELO change shows "pending" until the post-match ELO service (§14.4) exists; rank stays set by ELO (§12.1). **UI style:** new screens are UMG widgets built in C++ on one shared style kit (palette, fonts, panels); the canvas HUD will be moved over screen by screen. **Planned:** a pre-deployment phase (§10.4) with a team supply pool the CO / XO hand out.
 
 > **Changelog (v0.73):** Move orders respond at once (§10.2; no new numbers). A move order given while a soldier is between two cells no longer waits for it to finish that step: it takes the shortest way to the new destination from where it is, carrying on, turning straight back, or cutting across to the new route's first cell. A dragging or dragged pair still finishes its step.
 
@@ -631,6 +637,8 @@ Victory Points occupy a defined cluster of cells forming the capture zone. There
 
 Each team has one Deployment Zone (DZ): an **8x8-cell** block at its own edge of the map where its squad starts the match. Cover objects inside a DZ stay as they are. DZs are marked on the ground with a border and label in the team's colour.
 
+Every match opens with a **pre-deployment phase** in the DZs (§10.7).
+
 ### 10.5 Map: Farmstead
 
 64x64 cells (2v2 size, §10.1); the default map. Cells are numbered from the south-west corner (0,0), X running east, Y running north.
@@ -720,6 +728,66 @@ y=9   ........ssss..s.............................
 
 _Provisional:_ the VP point values are the source map's; balancing may change them.
 
+### 10.7 Pre-Deployment Phase
+
+_Specified in v0.75, implemented in v0.76. Numbers are provisional._
+
+Every match opens with a pre-deployment phase. Both teams are locked in their Deployment Zones (§10.4) while the CO and XO plan the match (§13.1) and share out the team's **supply pool** among the squads, and players fit out their own soldiers. Nobody can fight. The match proper (match clock, VPs, score) starts when the phase ends.
+
+**Phases of a match.** Waiting for players (as now, `squad.MinPlayers`) → **Pre-deployment** → Combat → Ended (debrief, §11.4). The server owns the phase; the game state replicates it with the time left.
+
+**Length and ending.**
+- **Timer:** set per map (`DeploymentTime` on `AGridManager`; 0 = the default **180 s**). Testing: `squad.DeployTime <s>` overrides it; 0 skips the phase.
+- **Ready:** every player has a **READY** button. When every player on **both** teams is ready, the timer drops to **10 s**. A player can un-ready while more than 10 s are left. Bots are always ready.
+- **Last 10 s:** a countdown on screen ("DEPLOYING IN 5"), then the phase ends.
+- A player who joins during the phase takes part normally; one who joins later starts in combat with whatever their squad has.
+
+**In the DZ during the phase.**
+- Soldiers can move, change stance and face anywhere inside their own DZ. A move to a cell outside it is refused (**DZ LOCKED**), and the DZ border pulses.
+- No firing, grenades, C4, building, dragging or medkits. Soldiers can't be harmed. Looting is limited to the supply hand-out below.
+- Vision and fog of war work as usual; with the DZs at opposite edges of the map, each team normally sees nothing of the other.
+- The match clock, VP capture and scoring don't run.
+
+**The supply pool.** Each team gets a pool of extra kit, set per map as an amount **per squad** and rounded down, so it grows with team size. The defaults (`SupplyRates` on `AGridManager`) are:
+
+| Item          | Per squad | 5 squads (Ranked) | What it is                                                                   |
+| ------------- | --------- | ----------------- | ---------------------------------------------------------------------------- |
+| Machine gun   | 0.4       | 2                 | The faction's MG (§6.1) with its standard ammo (500 rounds)                   |
+| Submachine gun| 0.6       | 3                 | The faction's SMG (§6.2) with its standard ammo (6 magazines)                 |
+| Ammo pack     | 2         | 10                | Extra rounds for the gun the soldier carries (see below)                      |
+| Grenade       | 2         | 10                | Fragmentation grenade (§7)                                                   |
+| Medkit        | 1         | 5                 | Medkit (§5)                                                                  |
+| C4            | 0.4       | 2                 | Breaching charge (§7.2)                                                      |
+
+- **Weapons replace the rifle.** A soldier carries one gun (§5.5). Fitting an MG or SMG puts the soldier's rifle and its rifle ammo away; taking the gun off again gives them back. Guns are fitted with their standard ammo (the "Rounds Carried" in §6.1 / §6.2).
+- **Ammo pack:** extra rounds for whatever gun the soldier holds when the phase ends: **2 clips / magazines** for a rifle (16 Garand, 20 Gewehr 43), **2 magazines** for an SMG (60 Thompson, 64 MP 40), **100 rounds** for an MG. Per weapon in its data asset (`AmmoPackRounds`). Swapping guns during the phase converts the packs.
+- Standard kit (§4.2) is not part of the pool, and can't be sent to it.
+
+**Handing out: CO / XO to squads, players to soldiers.**
+1. **CO and XO → squads.** The **SUPPLY** panel on the left of the screen (beside the tactical map, which moves over to make room) lists the pool with how much is left, and every squad of the team (players' and bots') with what it has been given. The CO / XO press **+ / −** under an item on a squad's row to give or take back one. Everyone else sees the panel read-only. Delegated planners can't hand out supplies.
+2. **Players → soldiers.** Each player's **LOADOUT** panel (Tab, which opens the loot menu in combat) shows the squad's **stash** (what the CO / XO gave the squad and nobody has fitted yet) and the squad's four soldiers with their kit. Each stash item has a button per soldier number (**FIT 1 2 3 4**) to fit one; fitted items show as tags under the soldier with an **×** that takes one off again. (Drag and drop: later.) A player can also **Return** stash items to the team pool.
+3. **Notices:** "CO gave your squad 1 × MG 42"; the CO / XO see "Sgt Name returned 1 × Ammo pack".
+
+**When the phase ends.**
+- **Squad stashes are fitted automatically:** a gun goes to the lowest-numbered soldier still carrying a rifle (never soldier 1, the squad leader, while another rifleman is left), and other items are shared out evenly, lowest-numbered soldier first. So a player who did nothing still gets what the CO gave them, and bot squads are fitted the same way.
+- **Leftovers in the team pool** go into a **supply crate** at the centre of the team's DZ. It is a loot pile (§5.5) that lasts the whole match, even when empty, and soldiers of **either** team can loot it. Leftover C4 is lost, because buildables can't be looted yet (§13.3).
+- A team with no players (all bots) has its pool shared out evenly among its squads when the phase starts.
+
+**Screens (UMG, style of §13.4).**
+- **Top banner** (replaces the score bar during the phase): "PRE-DEPLOYMENT", the time left, how many players are ready on each team ("ALLIES 3/5 READY · AXIS 4/5 READY"), and your READY / NOT READY button. In the last 10 s it becomes a large central countdown.
+- **Role hint** under the banner: the CO / XO get "Plan on the tactical map (M) and hand out supplies"; everyone else gets "Fit your squad (Tab) and press READY".
+- The tactical map opens automatically for the CO and XO when the phase starts.
+- _Not yet:_ shading the cells outside your DZ while the phase runs (the DZ border shows it for now).
+
+**Networking.** The pool, each squad's stash and the team's assignments live on the team's plan actor (`ATacticalPlan`, §13.1), which only that team receives, so the enemy never sees another team's loadout choices. All changes are Server RPCs from the player controller (`ServerAssignSupply`, `ServerFitSupply`, `ServerReturnSupply`, `ServerSetReady`). The server checks phase, team, role (assign: CO / XO only) and that the player owns the soldier (fit), and never trusts counts from the client. Soldiers' kit changes go through the existing replicated soldier state (§2.1).
+
+**Testing and balancing.** Bot-only batches (`AIMatchBatch.ps1`, §11.2) and `WatchAIMatch.ps1` skip the phase by default (`squad.DeployTime 0`), so their results stay comparable with earlier batches; a `-Deploy` switch will run it with even pool shares. Once this phase exists, the test-only MG and SMG soldiers (§6.1, §6.2: `TestMachineGunSoldier`, `TestSubmachineGunSoldier`) default to off.
+
+**Open questions.**
+- Should the enemy see how many players are ready, or only the total?
+- Should a supply crate the enemy has looted be refilled during the match? (Not planned.)
+- Small teams: rounding down gives a one-squad team no MG or SMG (0.4 and 0.6). Round to nearest, or guarantee at least one of each per team?
+
 ## 11. Victory Conditions
 
 - **Annihilation Victory:** A team wins immediately if all soldiers on the opposing team are killed.
@@ -729,7 +797,7 @@ _Provisional:_ the VP point values are the source map's; balancing may change th
 - **Draw:** if both squads are wiped out at the same moment (e.g. by one grenade), the match is a draw. So is a match whose time runs out with the scores level (compared in whole points).
 - Annihilation and Victory Point Victory end the match at once, whatever the score.
 - Injured soldiers bleed out (§5.1), so a match with only injured soldiers left always ends in annihilation (or a draw) unless medkits get them back up.
-- When the match ends the server shows the result to every player and the game pauses: Victory / Defeat and how, then each team's score with its kill points and VP points listed apart (e.g. "ALLIES 48 (kill points 8, VP points 40)  AXIS 28 (kill points 8, VP points 20)"). Reporting the result for ELO (§14.4) is not yet implemented.
+- When the match ends the server shows the result to every player and the game pauses: the debrief (§11.4) with Victory / Defeat and how, each team's score by source, the match's progression and every squad's record. Until the debrief arrives a banner shows the result and each team's kill points and VP points. Reporting the result for ELO (§14.4) is not yet implemented.
 
 ### 11.1 Play-Test Bot
 
@@ -787,13 +855,30 @@ Every match keeps a score for each team. It decides the match when time runs out
 - **Kill points:** each time a soldier dies, the opposing team gains **4 points** (`PointsPerKill` on the game mode; _provisional_). Points go by who died, not who fired: a soldier that bleeds out counts, and a team kill scores for the enemy.
 - **VP points:** each owned VP gives its owner its points per minute (§10.3, default 2), counted continuously. A contested VP still counts for its owner, as for the VP hold.
 - **Example:** time runs out after 20 minutes. Each team killed 2 enemy soldiers (8 points each). The Allies owned VPs A and C for about 10 minutes each (40), the Axis owned VP B for 10 minutes (20). The Allies win 48 to 28.
-- **Time limit:** default **20 minutes** (`MatchTimeLimit` on the game mode), counted from the start of the match. A map sets its own on its `AGridManager` (`MatchTimeLimit`, 0 = the default), since bigger maps need longer. Testing: `squad.MatchTime <s>` overrides it (below 0: no time limit).
+- **Time limit:** default **20 minutes** (`MatchTimeLimit` on the game mode), counted from the start of the match (the end of pre-deployment, §10.7). A map sets its own on its `AGridManager` (`MatchTimeLimit`, 0 = the default), since bigger maps need longer. Testing: `squad.MatchTime <s>` overrides it (below 0: no time limit).
 - **Live display (for now):** a score bar at the top centre of the screen. Allied score on the left, Axis on the right, a bar between them split by each team's share of the points (half each at 0-0), and the match clock in the middle (amber in the last minute). The VP hold timer sits just below it.
 - **Open question: how much to show during a match.** A live, exact score lets a player read off kills they could not see ("our points went up, so that grenade got him"). The kill feed (§13) already reports every kill to everyone, so it gives the same away. Alternatives to try later:
   - each team sees only its own score, and the head-to-head is revealed at the end;
   - no score until the end;
   - a rough tug-of-war bar that moves in coarse steps and updates only every minute or so;
   - a kill feed that lists only kills your own team made or saw.
+
+### 11.4 Debrief (after-action report)
+
+When a match ends, every player sees the debrief over the battlefield (since v0.74; it replaces the result banner once it arrives). From top to bottom:
+
+- **Result:** VICTORY (brass), DEFEAT (red) or DRAW, as seen by the player's team; how the match ended (§11); map, match length and the player's side.
+- **Score cards**, one per team: the final score (counting up as the report opens), then the points by source: **kill points** (enemy dead x `PointsPerKill`) and **each VP's** points, with how long the team held it and how many times it took it. The player's team is tagged YOUR TEAM, the winner WINNER.
+- **Match progression graph:** both teams' scores over the match (the player's team drawn brighter, on top), each kill marked on the scoring team's line with a tick on the time axis (team kills in grey), each VP capture marked with the VP's letter, and a strip under the graph showing how the VPs were split between the teams over time. The lines draw in from left to right as it opens.
+- **Squad tables**, one per team: every squad (players and bots) with command role (CO / XO, §13.1), rank (§12.1), regiment and name, then **K** (enemy soldiers it killed), **TK** (friendly soldiers it killed), **LOST** (its soldiers that died), **CAP** (VP captures with one of its soldiers in the zone), **PTS** (kill points its kills earned the team) and **ELO** (the player's rating change from the match). The player's own squad is highlighted.
+- **Footer:** "NEXT MATCH IN m:ss" on a dedicated server with `squad.RestartAfterMatch`, and a **Hide report / Show report** button that folds the report away to look at the battlefield.
+
+**Rules.**
+- Kills are credited to the squad of the soldier that fired the killing round or threw the grenade / placed the C4 (bleed-outs to whoever caused the injury), as in the kill feed. Team points still go by who died (§11.3), so a team kill scores for the enemy and shows as TK, not K.
+- **ELO** stays what sets a player's rank (§12.1). The debrief will show each player's change from the post-match ELO service (§14.4); until that exists it shows "PENDING". Bots show no ELO.
+- The graph samples the match every **5 s** (`DebriefSampleInterval` on the game mode) plus at the start and end; at most **200** events are kept.
+
+**Networking.** The server records everything during the match (`SquadGameModeDebrief.cpp`) and publishes one replicated `FMatchDebrief` on the game state only when the match ends, so it gives nothing away during play. Each client's HUD opens the widget (`USquadDebriefWidget`) when it arrives.
 
 ## 12. Game Modes, Ranking & Matchmaking
 
@@ -950,6 +1035,15 @@ Buildables are things a soldier places on a weakened wall (§9.4): **C4** (§7.2
 **Not yet:** buildables can't be looted or traded (they aren't in the loot menu and stay with a dead soldier's body) (_provisional_). The play-test bot (§11.1) doesn't use buildables.
 
 **Networking.** The order is a Server RPC from the player controller (`ServerOrderBuild`: buildable, the wheel's point, the selected soldiers). The server re-checks everything (only the player's own living soldiers, the wall, who carries it and can reach it) and picks the soldier itself. The channel runs on the server; the charge, the wall's reinforced / breached state and the counts belong to the server. Tuning lives in the soldier data asset (`USoldierData`, `DA_SoldierTuning`): `Buildables` is the list of buildables in the loadout, each with its kind, name on the wheel, count per soldier (`StartingCount`, 1) and placement time (`PlaceTime`, 7 s). New buildables are added to that list (plus their effect in code). C4's `C4FuseTime` and `C4BlastRadiusScale` sit next to it.
+
+### 13.4 UI Technology & Style
+
+**Technology.** In-game screens are **UMG widgets built in C++** (no Blueprint widget assets), on one shared style kit (`SquadUIStyle.h`). The existing HUD (squad bar, minimap, tactical map, kill feed, menus) is still drawn on the canvas (`ASquadHUD`) and moves to UMG screen by screen; the debrief (§11.4) is the first UMG screen. While a full-screen UMG screen is up, the canvas HUD stays hidden.
+
+**Style: a WW2 field report.** Dark olive-black panels, slightly see-through, with thin brass edges; headings in condensed bold spaced capitals with a brass tick and a rule; warm paper-white text; brass for highlights and victory, red for defeat and warnings, olive for good news; team colours (§10.3) as stripes and accents, lightened for text. Numbers use a condensed bold face. Screens open with short motion (counting scores, lines drawing in).
+
+- **Palette, fonts and builders** (panel, section header, button, tag, bar) live in the style kit: change the look there, not per screen.
+- **Fonts:** for now the engine's Roboto faces (Black for titles, Bold Condensed for headings and numbers, Bold for labels, Regular for text). _Open:_ a licensed WW2 stencil / typewriter face to replace the titles and headings.
 
 ## 14. Server-Side Architecture (Google Cloud Platform)
 

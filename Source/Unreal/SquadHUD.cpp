@@ -5,6 +5,8 @@
 #include "SoldierData.h"
 #include "SquadGameState.h"
 #include "SquadJoinError.h"
+#include "SquadDebriefWidget.h"
+#include "SquadDeployWidget.h"
 #include "SquadPlayerController.h"
 #include "MapZoneColors.h"
 #include "WeaponData.h"
@@ -58,6 +60,14 @@ void ASquadHUD::DrawHUD()
 		return;
 	}
 	LastScale = FMath::Clamp(Canvas->ClipY / 1080.f, 0.9f, 1.5f);
+	UpdateDebrief(*PC);
+	UpdateDeployWidget(*PC);
+	if (DebriefWidget && DebriefWidget->IsReportShown())
+	{
+		// GDD §11.4: the debrief covers the screen; the canvas panels would only show through it.
+		DrawDebugMenu(*PC);
+		return;
+	}
 	UpdatePlanNotices(*PC);
 	DrawMovePaths(*PC); // Under the aim lines and panels.
 	DrawAimLines(*PC); // Under the panels.
@@ -92,6 +102,61 @@ void ASquadHUD::DrawHUD()
 	DrawMatchStatus(*PC); // On top of everything...
 	DrawDebugMenu(*PC); // ...but the debug menu.
 	DrawJoinError();
+}
+
+void ASquadHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (DebriefWidget)
+	{
+		DebriefWidget->RemoveFromParent();
+		DebriefWidget = nullptr;
+	}
+	if (DeployWidget)
+	{
+		DeployWidget->RemoveFromParent();
+		DeployWidget = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void ASquadHUD::UpdateDeployWidget(ASquadPlayerController& PC)
+{
+	const bool bDeploy = ASquadGameState::IsDeploymentPhase(this) && PC.IsLocalController();
+	if (bDeploy && !DeployWidget)
+	{
+		DeployWidget = CreateWidget<USquadDeployWidget>(&PC, USquadDeployWidget::StaticClass());
+		if (DeployWidget)
+		{
+			DeployWidget->Init(PC);
+			DeployWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			DeployWidget->AddToViewport(40);
+		}
+	}
+	else if (!bDeploy && DeployWidget)
+	{
+		DeployWidget->RemoveFromParent();
+		DeployWidget = nullptr;
+		if (PC.IsTacticalMapOpen())
+		{
+			PC.SetTacticalMapOpen(false); // Combat starts on the battlefield.
+		}
+	}
+}
+
+void ASquadHUD::UpdateDebrief(ASquadPlayerController& PC)
+{
+	const ASquadGameState* GS = GetWorld() ? GetWorld()->GetGameState<ASquadGameState>() : nullptr;
+	if (DebriefWidget || !GS || !GS->IsMatchOver() || !GS->GetDebrief().bValid || !PC.IsLocalController())
+	{
+		return;
+	}
+	DebriefWidget = CreateWidget<USquadDebriefWidget>(&PC, USquadDebriefWidget::StaticClass());
+	if (DebriefWidget)
+	{
+		DebriefWidget->Init(*GS, PC.PlayerTeam, PC.PlayerSquadId);
+		DebriefWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		DebriefWidget->AddToViewport(50);
+	}
 }
 
 void ASquadHUD::DrawJoinError()
@@ -1200,9 +1265,9 @@ void ASquadHUD::DrawButton(FButton Button, const FVector2D& Mouse, UFont* Font)
 void ASquadHUD::DrawMatchStatus(ASquadPlayerController& PC)
 {
 	const ASquadGameState* GS = GetWorld() ? GetWorld()->GetGameState<ASquadGameState>() : nullptr;
-	if (!GS)
+	if (!GS || GS->IsDeployment())
 	{
-		return;
+		return; // GDD §10.7: the pre-deployment banner replaces the score bar.
 	}
 	UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
 	UFont* Small = GEngine ? GEngine->GetSmallFont() : nullptr;
@@ -1275,8 +1340,8 @@ void ASquadHUD::DrawMatchStatus(ASquadPlayerController& PC)
 			Y + Pad * 0.5f, Small, 1.2f * S);
 	}
 
-	// ---- Result banner.
-	if (!GS->IsMatchOver())
+	// ---- Result banner, until the debrief (GDD §11.4) arrives and replaces it.
+	if (!GS->IsMatchOver() || DebriefWidget)
 	{
 		return;
 	}

@@ -8,6 +8,7 @@
 #include "SquadHUDDraw.h"
 #include "SquadPlayerController.h"
 #include "SquadPlayerState.h"
+#include "SquadGameState.h"
 #include "TacticalPlan.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -646,15 +647,18 @@ void ASquadHUD::DrawTacticalMap(ASquadPlayerController& PC)
 
 	// ---- Layout: the map as big as fits, the side panel to its right, both centred.
 	const float M = Margin * S, PanelW = PanelWidth * S, G = Gap * S;
-	const float AvailW = Canvas->ClipX - 2.f * M - PanelW - G;
-	const float AvailH = Canvas->ClipY - 2.f * M;
+	// GDD §10.7: during pre-deployment the SUPPLY panel sits on the left and the banner on top.
+	const bool bDeploy = ASquadGameState::IsDeploymentPhase(this);
+	const float LeftReserve = bDeploy ? 380.f * S : 0.f, TopReserve = bDeploy ? 96.f * S : 0.f;
+	const float AvailW = Canvas->ClipX - 2.f * M - PanelW - G - LeftReserve;
+	const float AvailH = Canvas->ClipY - 2.f * M - TopReserve;
 	const float Size = FMath::Max(100.f, FMath::Min(AvailW, AvailH));
 	Xf.PxPerCm = Size / FMath::Max(WidthCm, HeightCm);
 	const float MapW = WidthCm * Xf.PxPerCm, MapH = HeightCm * Xf.PxPerCm;
-	const float X0 = FMath::Max(M, (Canvas->ClipX - (MapW + G + PanelW)) * 0.5f);
-	const float Y0 = (Canvas->ClipY - MapH) * 0.5f;
+	const float X0 = FMath::Max(M + LeftReserve, (Canvas->ClipX - (MapW + G + PanelW)) * 0.5f);
+	const float Y0 = TopReserve + (Canvas->ClipY - TopReserve - MapH) * 0.5f;
 	Xf.MapBox = FBox2D(FVector2D(X0, Y0), FVector2D(X0 + MapW, Y0 + MapH));
-	const FBox2D SideBox(FVector2D(X0 + MapW + G, M), FVector2D(X0 + MapW + G + PanelW, Canvas->ClipY - M));
+	const FBox2D SideBox(FVector2D(X0 + MapW + G, M + TopReserve), FVector2D(X0 + MapW + G + PanelW, Canvas->ClipY - M));
 
 	const float Detail = FMath::Clamp(Grid->CellSize * Xf.PxPerCm / (MinimapCellPx * S), 1.f, MaxDetail);
 	TacMapXf = Xf;
@@ -1018,6 +1022,15 @@ void ASquadHUD::DrawTacticalPanel(ASquadPlayerController& PC, const FBox2D& Side
 }
 
 // ------------------------------------------------------------------------------------------------ Notices
+
+void ASquadHUD::AddNotice(const FString& Text, const FLinearColor& Color)
+{
+	Notices.Add({ Text, Color, GetWorld() ? static_cast<float>(GetWorld()->GetRealTimeSeconds()) : 0.f });
+	if (Notices.Num() > TacMap::MaxNotices)
+	{
+		Notices.RemoveAt(0);
+	}
+}
 
 void ASquadHUD::UpdatePlanNotices(ASquadPlayerController& PC)
 {

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
 #include "KillFeedTypes.h"
+#include "SquadDebriefTypes.h"
 #include "SquadTypes.h"
 #include "SquadGameState.generated.h"
 
@@ -21,6 +22,18 @@ enum class EVictoryReason : uint8
 	Points,
 	/** The match time limit ran out with the points level. */
 	TimeDraw
+};
+
+/** Where a match is (GDD §10.7). */
+UENUM(BlueprintType)
+enum class EMatchPhase : uint8
+{
+	/** A dedicated server waiting for squad.MinPlayers. */
+	Waiting,
+	/** Pre-deployment: teams locked in their DZs, planning and handing out supplies, no fighting. */
+	Deployment,
+	Combat,
+	Ended
 };
 
 /**
@@ -48,6 +61,29 @@ public:
 
 	/** Recent kills on this machine, oldest first. */
 	const TArray<FKillFeedItem>& GetKillFeed() const { return KillFeed; }
+
+	// ---------------------------------------------------------------- Phase (GDD §10.7)
+
+	/** Server only. */
+	void SetPhase(EMatchPhase InPhase);
+
+	/** Server only: seconds left in pre-deployment, and the ready count per team. */
+	void SetDeploymentStatus(float TimeLeft, int32 AlliedReady, int32 AlliedPlayers, int32 AxisReady, int32 AxisPlayers);
+
+	UFUNCTION(BlueprintPure, Category = "Match")
+	EMatchPhase GetPhase() const { return Phase; }
+
+	UFUNCTION(BlueprintPure, Category = "Match")
+	bool IsDeployment() const { return Phase == EMatchPhase::Deployment; }
+
+	/** Seconds left in pre-deployment (approximate on clients). */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	float GetDeploymentTimeLeft() const { return DeploymentTimeLeft; }
+	int32 GetReadyCount(ESquadTeam Team) const { return ReadyCount[TeamIndex(Team)]; }
+	int32 GetPlayerCount(ESquadTeam Team) const { return PlayerCount[TeamIndex(Team)]; }
+
+	/** True while the world's match is in pre-deployment (false without a squad game state). */
+	static bool IsDeploymentPhase(const UObject* WorldContextObject);
 
 	// ---------------------------------------------------------------- Victory (GDD §11)
 
@@ -112,7 +148,38 @@ public:
 	UPROPERTY(Replicated)
 	bool bBallistics = true;
 
+	// ---------------------------------------------------------------- Debrief (GDD §11.4)
+
+	/** Server only: publish the end-of-match debrief (once, at the end of the match). */
+	void SetDebrief(const FMatchDebrief& InDebrief);
+
+	/** Valid once the server has published it after the match ends. */
+	const FMatchDebrief& GetDebrief() const { return Debrief; }
+
+	/** World real time on this machine when the debrief arrived (for the restart countdown). */
+	float GetDebriefReceivedTime() const { return DebriefReceivedTime; }
+
 private:
+	UPROPERTY(ReplicatedUsing = OnRep_Debrief)
+	FMatchDebrief Debrief;
+
+	UPROPERTY(Replicated)
+	EMatchPhase Phase = EMatchPhase::Waiting;
+
+	UPROPERTY(Replicated)
+	float DeploymentTimeLeft = 0.f;
+
+	UPROPERTY(Replicated)
+	uint8 ReadyCount[2];
+
+	UPROPERTY(Replicated)
+	uint8 PlayerCount[2];
+
+	float DebriefReceivedTime = 0.f;
+
+	UFUNCTION()
+	void OnRep_Debrief();
+
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastKill(const FKillFeedEntry& Entry);
 

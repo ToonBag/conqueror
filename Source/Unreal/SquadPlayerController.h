@@ -7,6 +7,7 @@
 #include "TacticalPlanTypes.h"
 #include "BuildableTypes.h"
 #include "SquadDebugTypes.h"
+#include "SupplyTypes.h"
 #include "Soldier.h"
 #include "SquadPlayerController.generated.h"
 
@@ -122,6 +123,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Squad|Loot")
 	bool IsLootMenuOpen() const { return bLootMenuOpen; }
+
+	/** GDD §10.7: the LOADOUT panel (Tab during pre-deployment). */
+	bool IsLoadoutOpen() const { return bLoadoutOpen; }
+	void SetLoadoutOpen(bool bOpen) { bLoadoutOpen = bOpen; }
 
 	UFUNCTION(BlueprintCallable, Category = "Squad|Loot")
 	void SetLootMenuOpen(bool bOpen) { bLootMenuOpen = bOpen; }
@@ -318,6 +323,43 @@ public:
 	int32 GetPingCount() const;
 
 	ASquadPlayerState* GetSquadPlayerState() const;
+
+	// ---- Pre-deployment (GDD §10.7). Callable from UI and editor tests; the server checks phase, team and role.
+
+	/** CO / XO: move Delta (+1 / -1) of Item from the team pool to a squad's stash (or back). */
+	UFUNCTION(BlueprintCallable, Category = "Squad|Deployment")
+	void AssignSupply(ESupplyItem Item, int32 SquadId, int32 Delta) { CallServer([=, this]() { ServerAssignSupply(Item, SquadId, Delta); }); }
+
+	/** Fit (+1) or take off (-1) one Item from this player's squad stash on one of its soldiers. */
+	UFUNCTION(BlueprintCallable, Category = "Squad|Deployment")
+	void FitSupply(ASoldier* Soldier, ESupplyItem Item, int32 Delta) { CallServer([=, this, S = TObjectPtr<ASoldier>(Soldier)]() { ServerFitSupply(S, Item, Delta); }); }
+
+	/** Send one Item from this player's squad stash back to the team pool. */
+	UFUNCTION(BlueprintCallable, Category = "Squad|Deployment")
+	void ReturnSupply(ESupplyItem Item) { CallServer([=, this]() { ServerReturnSupply(Item); }); }
+
+	/** Tests: "open=1 pool=0,1,4,4,2,0 stash=0,0,1,1,0,0 fits=2" as this machine's copy of the team plan shows it. */
+	UFUNCTION(BlueprintPure, Category = "Squad|Deployment")
+	FString GetSupplySummary() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Squad|Deployment")
+	void SetDeployReady(bool bReady) { CallServer([=, this]() { ServerSetDeployReady(bReady); }); }
+
+	UFUNCTION(Server, Reliable)
+	void ServerAssignSupply(ESupplyItem Item, int32 SquadId, int32 Delta);
+
+	UFUNCTION(Server, Reliable)
+	void ServerFitSupply(ASoldier* Soldier, ESupplyItem Item, int32 Delta);
+
+	UFUNCTION(Server, Reliable)
+	void ServerReturnSupply(ESupplyItem Item);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetDeployReady(bool bReady);
+
+	/** Server -> owning client: a supply notice ("CO gave your squad 1 x MG 42"). */
+	UFUNCTION(Client, Reliable)
+	void ClientSupplyNotice(const FString& Text);
 
 	/** This team's plan (replicated to this team only), or nullptr. */
 	ATacticalPlan* GetTacticalPlan() const;
@@ -541,6 +583,7 @@ private:
 	bool bTacticalMapPanning = false;
 
 	bool bLootMenuOpen = false;
+	bool bLoadoutOpen = true;
 
 	FContextMenu ContextMenu;
 	/** Rebuilds the menu's entries, closing it if its soldier no longer has any (healed, killed, gone). */

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "CoverData.h"
+#include "SupplyTypes.h"
 #include "GridManager.generated.h"
 
 class ASoldier;
@@ -125,6 +126,17 @@ public:
 	/** GDD §3.5: this map's match time limit in seconds, after which the match is decided on points (0: the game mode's default, 20 minutes). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match", meta = (ClampMin = "0"))
 	float MatchTimeLimit = 0.f;
+
+	/** GDD §10.7: this map's pre-deployment time in seconds (0: the game mode's default, 180 s). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match", meta = (ClampMin = "0"))
+	float DeploymentTime = 0.f;
+
+	/**
+	 * GDD §10.7: each team's supply pool, as amounts per squad (the team's total is rounded down). Empty: the
+	 * defaults (0.4 MG, 0.6 SMG, 2 ammo packs, 2 grenades, 1 medkit, 0.4 C4 per squad).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match")
+	TArray<FSupplyRate> SupplyRates;
 
 	/** Square drawn on the cell under the mouse cursor. */
 	UPROPERTY(VisibleAnywhere, Category = "Grid")

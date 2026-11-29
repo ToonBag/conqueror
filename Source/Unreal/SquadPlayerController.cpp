@@ -1,4 +1,5 @@
 #include "SquadPlayerController.h"
+#include "SquadGameState.h"
 
 #include "DeploymentZone.h"
 #include "GridManager.h"
@@ -240,7 +241,14 @@ void ASquadPlayerController::HandleKeys()
 	// player keeps commanding (number keys switch which soldier is looting).
 	if (WasInputKeyJustPressed(EKeys::Tab))
 	{
-		bLootMenuOpen = !bLootMenuOpen;
+		if (ASquadGameState::IsDeploymentPhase(this))
+		{
+			bLoadoutOpen = !bLoadoutOpen; // GDD §10.7: Tab is the LOADOUT panel during pre-deployment.
+		}
+		else
+		{
+			bLootMenuOpen = !bLootMenuOpen;
+		}
 	}
 
 #if !UE_BUILD_SHIPPING

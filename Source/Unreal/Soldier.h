@@ -634,6 +634,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Soldier|Build")
 	int32 GetBuildableCount(EBuildableKind Kind) const;
 
+	/** Server: give the soldier more of a buildable (GDD §10.7 supply pool). */
+	void AddBuildable(EBuildableKind Kind, int32 Count);
+
+	/** Tests (GDD §10.7): "Thompson 30+150 gren 5 med 1 c4 1", the kit as this machine sees it. */
+	UFUNCTION(BlueprintPure, Category = "Soldier|Debug")
+	FString GetKitSummary() const;
+
+	/** GDD §10.7: pre-deployment is on, so this soldier may not fight, build, loot or treat ("DEPLOYMENT"). */
+	bool IsDeploymentLocked() const;
+
+	/** GDD §10.7: during pre-deployment, true if Cell is inside this soldier's team's DZ (always true otherwise). */
+	bool IsCellAllowedNow(FIntPoint Cell) const;
+
 	/**
 	 * Why this soldier can't place Kind on Wall right now, distance aside ("NO C4", "STUNNED", "BREACHED",
 	 * "REINFORCED", ...). Empty if it can. Wall may be null (reported as "NO WALL").

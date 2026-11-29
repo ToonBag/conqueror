@@ -82,7 +82,7 @@ ALootPile* ALootPile::FindOrSpawnAt(AGridManager& Grid, FIntPoint InCell)
 
 void ALootPile::OnContentsChanged()
 {
-	if (Contents.IsEmpty())
+	if (Contents.IsEmpty() && !bSupplyCrate)
 	{
 		Destroy();
 		return;
@@ -95,6 +95,7 @@ void ALootPile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ALootPile, Contents);
+	DOREPLIFETIME(ALootPile, bSupplyCrate);
 	DOREPLIFETIME(ALootPile, Cell);
 }
 

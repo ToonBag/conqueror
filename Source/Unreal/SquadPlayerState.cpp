@@ -10,6 +10,7 @@ void ASquadPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(ASquadPlayerState, Team);
 	DOREPLIFETIME(ASquadPlayerState, TacticalRole);
 	DOREPLIFETIME(ASquadPlayerState, bPlanningDelegated);
+	DOREPLIFETIME(ASquadPlayerState, bDeployReady);
 }
 
 FString ASquadPlayerState::RankAbbreviationForElo(int32 InElo)

@@ -209,7 +209,7 @@ void ASquadBot::Tick(float DeltaSeconds)
 	}
 	if (const ASquadGameState* GS = GetWorld()->GetGameState<ASquadGameState>())
 	{
-		if (GS->IsMatchOver())
+		if (GS->IsMatchOver() || GS->IsDeployment()) // GDD §10.7: bots wait out pre-deployment in the DZ.
 		{
 			return;
 		}

@@ -23,6 +23,7 @@ param(
     [string]$Map = "/Game/Maps/Farmstead",
     [int]$Seed = 0,              # squad.MatchSeed (0: random)
     [switch]$Rolls,              # squad.Ballistics 0: the older hit-chance rolls instead of projectile combat (GDD §5.3, §16)
+    [switch]$Deploy,             # run pre-deployment (GDD §10.7; bot squads get even pool shares). Default: skipped (squad.DeployTime 0)
     [switch]$NoReveal,           # fog of war as the Allies see it, instead of every soldier
     [switch]$NoBuild,
     [switch]$Lag,                # emulated lag / loss on the client
@@ -58,7 +59,7 @@ if (-not $NoBuild) {
 
 $cv = "-ini:Engine:[ConsoleVariables]:"
 $serverArgs = @("${cv}squad.SquadsPerTeam=$SquadsPerTeam", "${cv}squad.BotsKeepSquads=1", "${cv}squad.MinPlayers=1",
-    "${cv}squad.MatchStats=1", "${cv}squad.MatchSeed=$Seed", "${cv}squad.Ballistics=$([int](-not $Rolls))")
+    "${cv}squad.MatchStats=1", "${cv}squad.MatchSeed=$Seed", "${cv}squad.Ballistics=$([int](-not $Rolls))", "${cv}squad.DeployTime=$(if ($Deploy) { -1 } else { 0 })")
 $clientArgs = @("${cv}squad.RevealAll=$([int](-not $NoReveal))")
 $mpArgs = @{ Clients = 1; Map = $Map; ServerArgs = $serverArgs; ExtraClientArgs = $clientArgs; EngineRoot = $EngineRoot }
 if ($Lag) { $mpArgs.Lag = $true }

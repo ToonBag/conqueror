@@ -3,9 +3,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "SquadTypes.h"
+#include "SquadDebriefTypes.h"
+#include "SupplyTypes.h"
 #include "SquadGameMode.generated.h"
 
 class ASquadBot;
+class AVictoryPoint;
 enum class EVictoryReason : uint8;
 
 /**
@@ -40,8 +43,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match", meta = (ClampMin = "0"))
 	float PointsPerKill = 4.f;
 
-	/** Server: a soldier died; its enemies score PointsPerKill. Called by ASoldier::Die. */
-	void OnSoldierDied(const class ASoldier& Victim);
+	/** Server: a soldier died; its enemies score PointsPerKill. Called by ASoldier::Die. Killer may be null. */
+	void OnSoldierDied(const class ASoldier& Victim, const class ASoldier* Killer);
+
+	/** Server: a VP changed hands (GDD §10.3); CapturingSquads are the capturer's squads with soldiers in the zone. */
+	void OnVPCaptured(const AVictoryPoint& VP, ESquadTeam NewOwner, const TArray<int32>& CapturingSquads);
+
+	/** GDD §10.7: the faction's gun for a supply-pool weapon item (null for other items). Uses the test weapon assets. */
+	class UWeaponData* GetSupplyWeapon(ESupplyItem Item, ESquadTeam Team) const;
+
+	/** GDD §10.7: default seconds of pre-deployment when the map doesn't set its own. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match", meta = (ClampMin = "0", Units = "s"))
+	float DeploymentTime = 180.f;
+
+	/** GDD §10.7: once every player is ready, the time left drops to this. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match", meta = (ClampMin = "0", Units = "s"))
+	float DeploymentFinalCountdown = 10.f;
+
+	/** GDD §11.4: seconds between the debrief graph's samples of the match. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match", meta = (ClampMin = "1"))
+	float DebriefSampleInterval = 5.f;
 
 	/** Give squads no player commands to an AI bot (play testing). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match")
@@ -56,7 +77,7 @@ public:
 	 * faction's machine gun instead of a rifle. 0 turns it off. Bot squads keep their rifles.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match|Testing", meta = (ClampMin = "0", ClampMax = "4"))
-	int32 TestMachineGunSoldier = 2;
+	int32 TestMachineGunSoldier = 0; // Off since the supply pool hands out MGs (GDD §10.7).
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match|Testing")
 	TSoftObjectPtr<class UWeaponData> AlliedTestMachineGun = TSoftObjectPtr<UWeaponData>(FSoftObjectPath(TEXT("/Game/Data/DA_M1919.DA_M1919")));
@@ -69,7 +90,7 @@ public:
 	 * faction's submachine gun instead of a rifle. 0 turns it off. Bot squads keep their rifles.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match|Testing", meta = (ClampMin = "0", ClampMax = "4"))
-	int32 TestSubmachineGunSoldier = 3;
+	int32 TestSubmachineGunSoldier = 0; // Off since the supply pool hands out SMGs (GDD §10.7).
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match|Testing")
 	TSoftObjectPtr<class UWeaponData> AlliedTestSubmachineGun = TSoftObjectPtr<UWeaponData>(FSoftObjectPath(TEXT("/Game/Data/DA_Thompson.DA_Thompson")));
@@ -167,4 +188,41 @@ private:
 	bool bVPHeld = false;
 	ESquadTeam VPHoldingTeam = ESquadTeam::Allies;
 	float VPHoldElapsed = 0.f;
+
+	// ---- Pre-deployment (GDD §10.7, SquadGameModeDeploy.cpp).
+
+	/** squad.DeployTime, else the map's DeploymentTime, else DeploymentTime. 0: skip the phase. */
+	float GetDeploymentTime() const;
+	/** Lock the teams in their DZs and open the supply hand-outs. */
+	void BeginDeployment();
+	/** Ready counts, commanders on the SUPPLY list, the timer; ends the phase when it runs out. */
+	void TickDeployment(float DeltaSeconds);
+	/** Apply the hand-outs, crate the leftovers and start combat. */
+	void EndDeployment();
+	/** The match proper: clock, VPs, score, stats and the debrief record. */
+	void BeginCombat();
+	/** The team's pool from the map's per-squad rates (GDD §10.7), indexed by ESupplyItem. */
+	TArray<int32> BuildSupplyPool(int32 NumSquads) const;
+
+	bool bInDeployment = false;
+	float DeploymentLeft = 0.f;
+
+	// ---- Debrief recording (GDD §11.4, SquadGameModeDebrief.cpp). Kept here and published only at the end.
+
+	/** Start the record: one entry per squad on the map, a first graph sample. */
+	void BeginDebrief();
+	/** Every tick of play: VP points per VP and a graph sample every DebriefSampleInterval. */
+	void TickDebrief(float DeltaSeconds);
+	/** Fill in names, roles and ELO, take a last sample and hand it all to the game state. */
+	void PublishDebrief();
+	FSquadDebriefRecord& DebriefSquad(ESquadTeam Team, int32 SquadId);
+	FVPDebriefRecord& DebriefVP(const AVictoryPoint& VP);
+	void AddDebriefSample();
+	void RecordDebriefDeath(const class ASoldier& Victim, const class ASoldier* Killer);
+
+	TMap<int32, FSquadDebriefRecord> DebriefSquads;
+	TArray<TPair<TWeakObjectPtr<const AVictoryPoint>, FVPDebriefRecord>> DebriefVPs;
+	TArray<FMatchTimelineSample> DebriefTimeline;
+	TArray<FMatchTimelineEvent> DebriefEvents;
+	float DebriefSampleTimer = 0.f;
 };

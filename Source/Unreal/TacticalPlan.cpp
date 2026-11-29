@@ -29,6 +29,10 @@ void ATacticalPlan::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(ATacticalPlan, Markers);
 	DOREPLIFETIME(ATacticalPlan, Requests);
 	DOREPLIFETIME(ATacticalPlan, Pings);
+	DOREPLIFETIME(ATacticalPlan, bSupplyOpen);
+	DOREPLIFETIME(ATacticalPlan, SupplyPool);
+	DOREPLIFETIME(ATacticalPlan, SquadSupplies);
+	DOREPLIFETIME(ATacticalPlan, SupplyFits);
 }
 
 bool ATacticalPlan::IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget, const FVector& SrcLocation) const

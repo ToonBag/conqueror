@@ -4,9 +4,12 @@
 #include "GameFramework/Actor.h"
 #include "SquadTypes.h"
 #include "TacticalPlanTypes.h"
+#include "SupplyTypes.h"
 #include "TacticalPlan.generated.h"
 
 class ASquadPlayerState;
+class ASoldier;
+class UWeaponData;
 
 /**
  * One team's tactical plan (GDD §13.1): the marks its CO, XO and planners have drawn on the tactical map, and
@@ -106,7 +109,61 @@ public:
 	/** Server: the player's team and role allow drawing on this plan. */
 	bool CanPlan(const ASquadPlayerState* Player) const;
 
+	// ---------------------------------------------------------------- Supply pool (GDD §10.7, TacticalPlanSupply.cpp)
+
+	/** Hand-outs are open (pre-deployment). */
+	bool IsSupplyOpen() const { return bSupplyOpen; }
+
+	/** What is left in the team pool, indexed by ESupplyItem. */
+	const TArray<int32>& GetSupplyPool() const { return SupplyPool; }
+	int32 GetPoolCount(ESupplyItem Item) const { return SupplyPool.IsValidIndex(static_cast<int32>(Item)) ? SupplyPool[static_cast<int32>(Item)] : 0; }
+	const TArray<FSquadSupply>& GetSquadSupplies() const { return SquadSupplies; }
+	const FSquadSupply* FindSquadSupply(int32 SquadId) const;
+	int32 GetStashCount(int32 SquadId, ESupplyItem Item) const;
+	const TArray<FSupplyFit>& GetSupplyFits() const { return SupplyFits; }
+	/** How many of Item a player has fitted to this soldier during pre-deployment. */
+	int32 GetFittedCount(const ASoldier* Soldier, ESupplyItem Item) const;
+
+	/** Server: open the hand-outs with this pool (indexed by ESupplyItem) for these squads. */
+	void OpenSupply(const TArray<int32>& Pool, const TArray<int32>& SquadIds, UWeaponData* InTeamRifle);
+	/** Server: who commands each squad, for the SUPPLY list (empty: bot). */
+	void SetSquadCommander(int32 SquadId, const FString& Name);
+
+	/** Server, CO / XO only: move Delta (+1 / -1) of Item from the pool to a squad's stash, or back. */
+	bool AssignSupply(ASquadPlayerState* By, ESupplyItem Item, int32 SquadId, int32 Delta);
+	/** Server: the player commanding BySquadId fits (+1) or takes off (-1) one Item on one of its soldiers. */
+	bool FitSupply(ASquadPlayerState* By, int32 BySquadId, ASoldier* Soldier, ESupplyItem Item, int32 Delta);
+	/** Server: the player commanding BySquadId sends one Item from its stash back to the pool. */
+	bool ReturnSupply(ASquadPlayerState* By, int32 BySquadId, ESupplyItem Item);
+	/** Server: share the whole pool out evenly among the squads (a team with no players). */
+	void ShareOutEvenly();
+	/** Server: end of pre-deployment. Apply what was fitted, fit what is left in stashes, crate the leftovers. */
+	void CloseSupply();
+
 private:
+	UPROPERTY(Replicated)
+	bool bSupplyOpen = false;
+
+	UPROPERTY(Replicated)
+	TArray<int32> SupplyPool;
+
+	UPROPERTY(Replicated)
+	TArray<FSquadSupply> SquadSupplies;
+
+	UPROPERTY(Replicated)
+	TArray<FSupplyFit> SupplyFits;
+
+	/** The team's standard rifle (leftover ammo packs become rounds for it). */
+	UPROPERTY()
+	TObjectPtr<UWeaponData> TeamRifle;
+
+	FSquadSupply* FindSquadSupplyMutable(int32 SquadId);
+	FSupplyFit* FindFit(const ASoldier* Soldier, ESupplyItem Item);
+	/** Tell every player commanding SquadId (or the whole team for INDEX_NONE) something, as a notice. */
+	void NotifyTeam(int32 SquadId, const FString& Text, bool bCommandOnly = false) const;
+	/** Server: put Item on Soldier for real (guns at once, the rest when the phase ends). */
+	static void ApplyItem(ASoldier& Soldier, ESupplyItem Item, int32 Count);
+
 	bool IsOnTeam(const ASquadPlayerState* Player) const;
 	float ServerNow() const;
 

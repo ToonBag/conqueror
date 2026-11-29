@@ -35,6 +35,10 @@ public:
 	/** Server: call after changing Contents. Updates the look, and destroys the pile once it is empty. */
 	void OnContentsChanged();
 
+	/** GDD §10.7: the team supply crate in a DZ. Stays for the whole match, even when empty. */
+	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Loot")
+	bool bSupplyCrate = false;
+
 protected:
 	virtual void BeginPlay() override;
 

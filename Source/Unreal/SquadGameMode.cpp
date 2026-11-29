@@ -248,9 +248,14 @@ void ASquadGameMode::StartMatch()
 	{
 		SpawnBots();
 	}
-	if (USquadMatchStats* Stats = GetWorld()->GetSubsystem<USquadMatchStats>())
+	// GDD §10.7: pre-deployment first, unless this match skips it; combat (stats, debrief) starts after it.
+	if (GetDeploymentTime() > 0.f)
 	{
-		Stats->OnMatchStarted(MatchSeed, NumSquadsPerTeam);
+		BeginDeployment();
+	}
+	else
+	{
+		BeginCombat();
 	}
 }
 
@@ -514,12 +519,13 @@ float ASquadGameMode::GetMatchTimeLimit() const
 	return MatchTimeLimit;
 }
 
-void ASquadGameMode::OnSoldierDied(const ASoldier& Victim)
+void ASquadGameMode::OnSoldierDied(const ASoldier& Victim, const ASoldier* Killer)
 {
 	if (!bMatchStarted || bMatchEnded)
 	{
 		return;
 	}
+	RecordDebriefDeath(Victim, Killer);
 	if (ASquadGameState* GS = GetGameState<ASquadGameState>())
 	{
 		GS->AddKillPoints(Victim.Team == ESquadTeam::Allies ? ESquadTeam::Axis : ESquadTeam::Allies, PointsPerKill);
@@ -549,6 +555,11 @@ void ASquadGameMode::Tick(float DeltaSeconds)
 		return;
 	}
 	UpdateTacticalRoles();
+	if (bInDeployment)
+	{
+		TickDeployment(DeltaSeconds); // GDD §10.7: no match clock, VPs or score yet.
+		return;
+	}
 	if (!bMatchEnded)
 	{
 		CheckVictory(DeltaSeconds);
@@ -678,6 +689,7 @@ void ASquadGameMode::CheckVictory(float DeltaSeconds)
 	MatchElapsed += DeltaSeconds;
 	const float TimeLimit = GetMatchTimeLimit();
 	GS->SetMatchClock(MatchElapsed, TimeLimit);
+	TickDebrief(DeltaSeconds);
 
 	// ---- Annihilation (GDD §11): every soldier of a team is dead.
 	TMap<ESquadTeam, int32> Total, Alive;
@@ -761,8 +773,10 @@ void ASquadGameMode::EndMatch(ESquadTeam Winner, EVictoryReason Reason)
 	MatchEndedRealTime = GetWorld()->GetRealTimeSeconds();
 	if (ASquadGameState* GS = GetGameState<ASquadGameState>())
 	{
+		GS->SetPhase(EMatchPhase::Ended);
 		GS->SetMatchResult(Winner, Reason);
 	}
+	PublishDebrief();
 	const ASquadGameState* GS = GetGameState<ASquadGameState>();
 	const int32 AlliedScore = GS ? GS->GetScore(ESquadTeam::Allies) : 0;
 	const int32 AxisScore = GS ? GS->GetScore(ESquadTeam::Axis) : 0;

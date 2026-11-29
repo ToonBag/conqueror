@@ -34,6 +34,10 @@ FString ASoldier::GetBuildBlockReason(EBuildableKind Kind, const ABreachableWall
 	{
 		return TEXT("KIA");
 	}
+	if (IsDeploymentLocked())
+	{
+		return TEXT("DEPLOYMENT"); // GDD §10.7
+	}
 	if (StunRemaining > 0.f)
 	{
 		return TEXT("STUNNED");

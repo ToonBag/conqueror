@@ -26,6 +26,7 @@ param(
     [int]$PointsTimeLimit = 0,   # squad.MatchTime: decide matches on points after this many game seconds (GDD §11); 0: no time limit, as in earlier reviews
     [switch]$SwapSides,          # each faction starts in the other's deployment zone (map-bias test)
     [switch]$Rolls,              # squad.Ballistics 0: the older hit-chance rolls instead of projectile combat (GDD §5.3, §16)
+    [switch]$Deploy,             # run pre-deployment (GDD §10.7; bot squads get even pool shares). Default: skipped (squad.DeployTime 0)
     [string]$Map = "/Game/Maps/Farmstead",
     [string]$Tuning = "",        # squad.TuningOverrides: 'Prop=Value;Prop=Value' on the data assets (balancing trials)
     [int]$BasePort = 17800,
@@ -46,7 +47,7 @@ function Start-Match([int]$i) {
         "${cv}squad.SquadsPerTeam=$SquadsPerTeam", "${cv}squad.MinPlayers=0", "${cv}squad.MatchStats=1",
         "${cv}squad.QuitAfterMatch=1", "${cv}squad.MatchSeed=$seed", "${cv}squad.MatchTimeLimit=$TimeLimit",
         "${cv}squad.MatchTime=$(if ($PointsTimeLimit -gt 0) { $PointsTimeLimit } else { -1 })",
-        "${cv}squad.SwapSides=$([int][bool]$SwapSides)", "${cv}squad.Ballistics=$([int](-not $Rolls))")
+        "${cv}squad.SwapSides=$([int][bool]$SwapSides)", "${cv}squad.Ballistics=$([int](-not $Rolls))", "${cv}squad.DeployTime=$(if ($Deploy) { -1 } else { 0 })")
     if ($Tuning) { $argv += "`"${cv}squad.TuningOverrides=$Tuning`"" }
     $p = Start-Process $Editor -PassThru -WindowStyle Hidden -ArgumentList $argv
     Write-Host "match $i  seed $seed  pid $($p.Id)"

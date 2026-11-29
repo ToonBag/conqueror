@@ -17,6 +17,56 @@ void ASquadGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(ASquadGameState, VPPoints);
 	DOREPLIFETIME(ASquadGameState, MatchElapsed);
 	DOREPLIFETIME(ASquadGameState, MatchTimeLimit);
+	DOREPLIFETIME(ASquadGameState, Debrief);
+	DOREPLIFETIME(ASquadGameState, Phase);
+	DOREPLIFETIME(ASquadGameState, DeploymentTimeLeft);
+	DOREPLIFETIME(ASquadGameState, ReadyCount);
+	DOREPLIFETIME(ASquadGameState, PlayerCount);
+}
+
+void ASquadGameState::SetPhase(EMatchPhase InPhase)
+{
+	if (HasAuthority() && Phase != InPhase)
+	{
+		Phase = InPhase;
+		ForceNetUpdate();
+	}
+}
+
+void ASquadGameState::SetDeploymentStatus(float TimeLeft, int32 AlliedReady, int32 AlliedPlayers, int32 AxisReady, int32 AxisPlayers)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	DeploymentTimeLeft = FMath::Max(0.f, TimeLeft);
+	ReadyCount[0] = static_cast<uint8>(FMath::Clamp(AlliedReady, 0, 255));
+	PlayerCount[0] = static_cast<uint8>(FMath::Clamp(AlliedPlayers, 0, 255));
+	ReadyCount[1] = static_cast<uint8>(FMath::Clamp(AxisReady, 0, 255));
+	PlayerCount[1] = static_cast<uint8>(FMath::Clamp(AxisPlayers, 0, 255));
+}
+
+bool ASquadGameState::IsDeploymentPhase(const UObject* WorldContextObject)
+{
+	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
+	const ASquadGameState* GS = World ? World->GetGameState<ASquadGameState>() : nullptr;
+	return GS && GS->IsDeployment();
+}
+
+void ASquadGameState::SetDebrief(const FMatchDebrief& InDebrief)
+{
+	if (HasAuthority())
+	{
+		Debrief = InDebrief;
+		Debrief.bValid = true;
+		OnRep_Debrief();
+		ForceNetUpdate();
+	}
+}
+
+void ASquadGameState::OnRep_Debrief()
+{
+	DebriefReceivedTime = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.f;
 }
 
 void ASquadGameState::AddKillPoints(ESquadTeam Team, float Points)

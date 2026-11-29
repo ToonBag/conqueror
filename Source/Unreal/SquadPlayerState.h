@@ -39,6 +39,10 @@ public:
 	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category = "Squad|Player")
 	bool bPlanningDelegated = false;
 
+	/** Pressed READY in pre-deployment (GDD §10.7). Server-set. */
+	UPROPERTY(Replicated, VisibleInstanceOnly, BlueprintReadOnly, Category = "Squad|Player")
+	bool bDeployReady = false;
+
 	/** May draw on the team's tactical map: CO, XO or a delegated planner. */
 	UFUNCTION(BlueprintPure, Category = "Squad|Player")
 	bool CanPlan() const { return TacticalRole != ETacticalRole::Soldier; }

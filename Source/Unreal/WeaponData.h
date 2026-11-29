@@ -89,6 +89,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "0"))
 	int32 StartingRounds = 0;
 
+	/**
+	 * GDD §10.7: rounds one supply-pool ammo pack gives a soldier carrying this weapon. 0: two magazines / clips, or
+	 * 100 rounds for a belt-fed gun (magazine of 100 or more).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "0"))
+	int32 AmmoPackRounds = 0;
+
 	// ---------------------------------------------------------------- Machine guns (GDD §6.1)
 
 	/**
@@ -136,6 +143,9 @@ public:
 
 	/** Rounds this weapon's carrier starts with, loaded plus spare. */
 	int32 GetStartingRounds(int32 SoldierDefault) const { return StartingRounds > 0 ? StartingRounds : SoldierDefault; }
+
+	/** Rounds per supply ammo pack (GDD §10.7). */
+	int32 GetAmmoPackRounds() const { return AmmoPackRounds > 0 ? AmmoPackRounds : MagazineCapacity >= 100 ? 100 : MagazineCapacity * 2; }
 
 	/** Hit chance in percent for a target this far away, or a negative value if out of range. */
 	float GetAccuracyAtRange(float Metres) const

@@ -33,6 +33,10 @@ class UNREAL_API ASquadHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** A short notice at the top of the screen (GDD §13.1), e.g. supplies received (GDD §10.7). */
+	void AddNotice(const FString& Text, const FLinearColor& Color);
 
 	/** True if the loot menu was drawn last frame and covers this screen position (clicks there don't reach the map). */
 	bool IsOverLootMenu(const FVector2D& ScreenPosition) const;
@@ -173,6 +177,18 @@ private:
 
 	/** After a failed join (e.g. an out-of-date build): why, over the offline map the engine fell back to. */
 	void DrawJoinError();
+
+	/** GDD §11.4: show the UMG debrief once the server's debrief has arrived (replaces the result banner). */
+	void UpdateDebrief(ASquadPlayerController& PC);
+
+	UPROPERTY(Transient)
+	TObjectPtr<class USquadDebriefWidget> DebriefWidget;
+
+	/** GDD §10.7: show the UMG pre-deployment screen while the phase lasts. */
+	void UpdateDeployWidget(ASquadPlayerController& PC);
+
+	UPROPERTY(Transient)
+	TObjectPtr<class USquadDeployWidget> DeployWidget;
 
 	/**
 	 * Minimap (GDD §13), bottom left: cover, victory points, deployment zones, the camera's view, the player's

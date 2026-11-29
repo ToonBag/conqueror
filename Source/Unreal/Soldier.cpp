@@ -521,6 +521,11 @@ bool ASoldier::MoveToCellInGroup(FIntPoint Goal, const TMap<const ASoldier*, FIn
 		{
 			return false;
 		}
+		if (!IsCellAllowedNow(Goal))
+		{
+			ShowMessage(TEXT("DZ LOCKED")); // GDD §10.7: pre-deployment keeps the squad in its DZ.
+			return false;
+		}
 		FSoldierOrder Order;
 		Order.Soldier = this;
 		Order.Type = GroupPlan.Num() > 0 ? ESoldierOrderType::MoveInGroup : ESoldierOrderType::Move;
@@ -536,6 +541,11 @@ bool ASoldier::MoveToCellInGroup(FIntPoint Goal, const TMap<const ASoldier*, FIn
 	}
 	if (!CanAct() || !Grid || !Grid->IsCellFreeAsDestination(Goal, this))
 	{
+		return false;
+	}
+	if (!IsCellAllowedNow(Goal))
+	{
+		ShowMessage(TEXT("DZ LOCKED")); // GDD §10.7
 		return false;
 	}
 	if (IsShocked())
@@ -827,6 +837,11 @@ bool ASoldier::OrderAttack(ASoldier* Target)
 	{
 		return false;
 	}
+	if (IsDeploymentLocked())
+	{
+		ShowMessage(TEXT("DEPLOYMENT")); // GDD §10.7: no fighting before the match starts.
+		return false;
+	}
 	if (IsDragging())
 	{
 		ShowMessage(TEXT("DRAGGING")); // GDD §5.4: can't shoot while dragging.
@@ -891,6 +906,11 @@ bool ASoldier::ThrowGrenadeAtPoint(FVector Target)
 	}
 	if (!CanAct() || Cell == CurrentCell || GrenadeCooldown > 0.f || IsThrowingGrenade())
 	{
+		return false;
+	}
+	if (IsDeploymentLocked())
+	{
+		ShowMessage(TEXT("DEPLOYMENT")); // GDD §10.7
 		return false;
 	}
 	// GDD §7: a soldier ordered to throw while moving finishes the step it is on, then steps back onto the cell it
@@ -1262,7 +1282,7 @@ void ASoldier::Die(const FKillCause& Cause)
 		}
 		if (ASquadGameMode* GameMode = GetWorld()->GetAuthGameMode<ASquadGameMode>())
 		{
-			GameMode->OnSoldierDied(*this); // Points for the other team (GDD §11).
+			GameMode->OnSoldierDied(*this, Cause.Killer); // Points for the other team (GDD §11).
 		}
 		if (USquadMatchStats* Stats = USquadMatchStats::Get(this))
 		{
@@ -1595,7 +1615,7 @@ void ASoldier::TickClient(float DeltaSeconds)
 	CountDown(GrenadeCooldown);
 	CountDown(UnderFireRemaining);
 	CountDown(DamageFlashRemaining);
-	CountDown(MessageRemaining);
+	MessageRemaining = FMath::Max(0.f, MessageRemaining - DeltaSeconds); // Always: a refusal this client showed itself gets no server update to end it.
 	CountDown(AimRemaining);
 	CountDown(GrenadeWindupRemaining);
 	CountDown(GrenadeFollowThroughRemaining);
@@ -2252,6 +2272,11 @@ bool ASoldier::TryBeginNextStep()
 	}
 
 	const FIntPoint Next = Path[0];
+	if (!IsCellAllowedNow(Next))
+	{
+		StopMoving(); // GDD §10.7: never step out of the DZ during pre-deployment.
+		return false;
+	}
 	const bool bDiagonal = Next.X != CurrentCell.X && Next.Y != CurrentCell.Y;
 	const bool bBlocked = Grid->IsCellOccupied(Next, this)
 		|| (bDiagonal && (Grid->IsCellOccupied(FIntPoint(Next.X, CurrentCell.Y), this)
@@ -2291,6 +2316,10 @@ bool ASoldier::TryBeginNextStep()
 bool ASoldier::CanStartDragging(const ASoldier* Target) const
 {
 	// GDD §5.4: an Active soldier may drag an allied soldier who is Stunned, Injured or Dead.
+	if (IsDeploymentLocked())
+	{
+		return false; // GDD §10.7
+	}
 	if (!Target || Target == this || Target->Team != Team || !Target->IsDowned() || Target->IsBeingDragged())
 	{
 		return false;
@@ -2411,6 +2440,10 @@ FString ASoldier::GetMedkitBlockReason(const ASoldier* Patient) const
 	if (bDead)
 	{
 		return TEXT("KIA");
+	}
+	if (IsDeploymentLocked())
+	{
+		return TEXT("DEPLOYMENT"); // GDD §10.7
 	}
 	if (StunRemaining > 0.f)
 	{
@@ -2776,6 +2809,14 @@ void ASoldier::UpdateAttack(float DeltaSeconds)
 {
 	if (!CanAct())
 	{
+		return;
+	}
+	if (IsDeploymentLocked())
+	{
+		if (AttackTarget.IsValid())
+		{
+			ClearAttack(); // GDD §10.7: nobody fires during pre-deployment.
+		}
 		return;
 	}
 

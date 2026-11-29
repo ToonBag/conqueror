@@ -180,6 +180,10 @@ bool SquadLoot::CanLoot(const ASoldier* Looter, FString* OutReason)
 	{
 		return Fail(TEXT("NO SOLDIER SELECTED"));
 	}
+	if (Looter->IsDeploymentLocked())
+	{
+		return Fail(TEXT("DEPLOYMENT")); // GDD §10.7: kit is handed out from the supply pool instead.
+	}
 	// GDD §5.1: only Active soldiers trade.
 	switch (Looter->GetHealthState())
 	{
@@ -235,7 +239,7 @@ TArray<SquadLoot::FSource> SquadLoot::GatherSources(ASoldier* Looter)
 	}
 	for (TActorIterator<ALootPile> It(World); It; ++It)
 	{
-		Consider(*It, TEXT("DROPPED ITEMS"));
+		Consider(*It, It->bSupplyCrate ? TEXT("SUPPLY CRATE") : TEXT("DROPPED ITEMS"));
 	}
 
 	// Own cell first, then a stable order so rows don't jump around between frames.

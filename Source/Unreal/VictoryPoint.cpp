@@ -4,6 +4,7 @@
 #include "MapZoneColors.h"
 #include "Soldier.h"
 #include "SquadMatchStats.h"
+#include "SquadGameMode.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
@@ -101,6 +102,7 @@ void AVictoryPoint::UpdateOwnership()
 
 	int32 Allies = 0;
 	int32 Axis = 0;
+	TArray<int32> SquadsIn[2]; // Allies, Axis: squads with a counting soldier in the zone (debrief captures).
 	for (const TWeakObjectPtr<ASoldier>& Weak : Grid->GetSoldiers())
 	{
 		const ASoldier* Soldier = Weak.Get();
@@ -111,6 +113,7 @@ void AVictoryPoint::UpdateOwnership()
 		if (ContainsCell(Soldier->GetCurrentCell()))
 		{
 			(Soldier->Team == ESquadTeam::Allies ? Allies : Axis)++;
+			SquadsIn[Soldier->Team == ESquadTeam::Axis ? 1 : 0].AddUnique(Soldier->SquadId);
 		}
 	}
 
@@ -135,6 +138,10 @@ void AVictoryPoint::UpdateOwnership()
 			if (USquadMatchStats* Stats = USquadMatchStats::Get(this))
 			{
 				Stats->RecordVPCapture(*this, NewTeam);
+			}
+			if (ASquadGameMode* GameMode = GetWorld()->GetAuthGameMode<ASquadGameMode>())
+			{
+				GameMode->OnVPCaptured(*this, NewTeam, SquadsIn[NewTeam == ESquadTeam::Axis ? 1 : 0]);
 			}
 		}
 		bOwned = bNewOwned;
