@@ -1,7 +1,9 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.78 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.79 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.79):** Art direction chosen: a **stylised low-poly diorama** with a painted finish (§2.2; no gameplay change). First step applied to Farmstead, Small House and Main: warm diorama lighting (warm sun with wide soft shadows, cream sky fill with a warm bounce, light warm haze, a gentle warm grade in one unbound post-process volume, by `Scripts/Art/apply_diorama_lighting.py`), and the grass, dirt and water floors retuned to the diorama palette (olive to yellow-green grass with dry patches and 1 m facets, sandy roads, murky olive-teal water, a lighter 1 m grid). Soldier models are unchanged.
 
 > **Changelog (v0.78):** New UI look: **tactical glass** (§13.4; no gameplay change), applied to every screen: HUD layer, minimap, tactical map, loot and context menus, wheels, audio controls, pre-deployment and debrief. Dark glass panels with cut corners and amber accent lines, amber / teal / orange / red status colours, Rajdhani and IBM Plex Mono (OFL fonts, now in `Content/UI/Fonts`), zero-padded monospaced numbers, a segmented stress meter, an amber match-clock window.
 
@@ -204,7 +206,21 @@ These are recommended mappings of design systems onto Unreal's framework; they g
 | **Cover / environment art**     | Low-poly static meshes built by `SourceArt/Environment/build_ww2_cover.py` (Blender) and imported to `/Game/Environment` by `import_cover_unreal.py`. Pivot at ground level in the centre of the footprint; one cell = 1 m; `UCX_` boxes for collision. `ACoverActor` draws each cell with an instanced mesh picked per cell from the per-type variant lists (`Cover|Visuals`). Cosmetic only. |
 | **Floor / ground art**         | One procedural master material (`/Game/Materials/Floors/M_Floor_Master`, built by `Scripts/Materials/build_floor_materials.py`) draws grass, dirt, floorboards, flagstone or water in world space (metres, no UVs or textures) with low-poly flat-shaded facets and the 1 m grid lines; `MI_Floor_*` instances hold the colours. The ground is the `AGridManager` ground material; roads, ponds and building floors are no-collision planes placed by the map build script. Cosmetic only. |
 | **Explosion effects**          | `AExplosionFX`, a local, non-replicated actor spawned by each client when a grenade or C4 goes off (never on a dedicated server). It is built from flat-shaded pieces made by `SourceArt/Effects/build_explosion_fx.py` (Blender) and imported to `/Game/Effects` by `import_explosion_fx_unreal.py`. One masked material, `M_FX_Master`, reads colour, glow and dithered fade from custom primitive data, so no material instances are needed. The meshes and material are referenced from `USoldierVisualData` (Effects). Debug: `squad.TestExplosion`, `squad.ExplosionFXFreeze`. Cosmetic only. |
+| **Lighting**                   | Each map keeps one directional light, sky light, sky atmosphere and height fog, plus one unbound post-process volume `DioramaPost` for the grade. `Scripts/Art/apply_diorama_lighting.py` holds the preset values (§2.2) and applies them to every map; re-run it after changing them. Cosmetic only. |
 | **Combat audio**                | Cosmetic `PlaySoundAtLocation` where the shot, reload or blast is shown, with a shared `USoundAttenuation`. Rifle sounds on `UWeaponData`; explosion on `USoldierVisualData`. Source files in `SourceArt/Audio`, imported to `/Game/Audio`. |
+
+### 2.2 Art Direction
+
+The look is a **stylised low-poly diorama, painted finish**: each map reads as a model battlefield on a floating tile. Mock-ups: round 3 of the art direction studies (29 Nov 2026).
+
+- **Shapes:** big, readable, flat-shaded facets. Nature is stylised: faceted terrain (about 1 m facets), tiered pines (5 to 7 jagged tiers drooping at the tips), angular rocks and cliffs, faceted round trees. Bevels only on man-made things.
+- **Painted finish:** man-made things (buildings, walls, vehicles, props) carry painted detail: roof tiles, brick and plaster wear, chipped paint, rust. Nature keeps flat colour with soft large-scale variation and ambient occlusion in creases.
+- **Palette:** olive to yellow-green ground with dry patches, sandy roads, cream plaster, terracotta roofs, beige-grey stone, olive wrecks. Saturation stays below the HUD's team colours.
+- **Light:** one warm sun with wide soft shadows, a cream sky fill (no blue cast) with a warm olive bounce, light warm haze, gentle warm grade.
+- **The map tile:** the playable area is a tile floating over a hazy olive backdrop; its edge is a layered rock cliff, which is the map boundary. Trees crowd the rim and thin towards the play area. _(Planned.)_
+- **Ground cover:** low-poly grass tufts, never on cover cells, roads or VP cells and never tall enough to hide a prone soldier. _(Planned.)_
+- **Soldiers:** the existing faceted soldier models stay as they are.
+- **Readability first:** soldiers are the most detailed, highest-contrast things at RTS distance; cover cells, roads and VPs stay clear of trees and tufts.
 
 ## 3. Lobby & Social System
 

@@ -161,13 +161,15 @@ PARAMS = {
 }
 
 # Linear colours. Style, facet size and per-facet variation per surface.
+# Grass, dirt and water follow the diorama palette (GDD §2.2): olive to yellow-green grass with dry patches,
+# sandy roads, murky olive-teal water, 1 m facets and a lighter grid overlay.
 INSTANCES = {
-    "MI_Floor_Grass": dict(Style=0, FacetSize=0.5, Variation=0.12, Roughness=0.9, LineOpacity=0.55,
-                           GroundColor=(0.072, 0.092, 0.042), ColorB=(0.115, 0.128, 0.058),
-                           ColorC=(0.170, 0.148, 0.080), LineColor=(0.045, 0.056, 0.028)),
-    "MI_Floor_Dirt": dict(Style=1, FacetSize=0.35, Variation=0.14, Roughness=0.95, LineOpacity=0.35,
-                          GroundColor=(0.150, 0.095, 0.050), ColorB=(0.210, 0.145, 0.080),
-                          ColorC=(0.150, 0.130, 0.105), LineColor=(0.090, 0.058, 0.030)),
+    "MI_Floor_Grass": dict(Style=0, FacetSize=1.0, Variation=0.09, Roughness=0.9, LineOpacity=0.3,
+                           GroundColor=(0.095, 0.170, 0.032), ColorB=(0.140, 0.230, 0.038),
+                           ColorC=(0.250, 0.250, 0.065), LineColor=(0.040, 0.075, 0.018)),
+    "MI_Floor_Dirt": dict(Style=1, FacetSize=0.6, Variation=0.10, Roughness=0.95, LineOpacity=0.25,
+                          GroundColor=(0.230, 0.150, 0.065), ColorB=(0.290, 0.200, 0.090),
+                          ColorC=(0.270, 0.240, 0.180), LineColor=(0.180, 0.120, 0.050)),
     "MI_Floor_Planks": dict(Style=2, FacetSize=0.5, Variation=0.0, Roughness=0.7, LineOpacity=0.25,
                             GroundColor=(0.170, 0.095, 0.045), ColorB=(0.270, 0.165, 0.080),
                             ColorC=(0.035, 0.022, 0.012), LineColor=(0.080, 0.050, 0.025)),
@@ -175,8 +177,8 @@ INSTANCES = {
                                GroundColor=(0.150, 0.140, 0.120), ColorB=(0.220, 0.205, 0.180),
                                ColorC=(0.060, 0.052, 0.040), LineColor=(0.070, 0.065, 0.055)),
     "MI_Floor_Water": dict(Style=4, FacetSize=0.6, Variation=0.15, Roughness=0.15, LineOpacity=0.15,
-                           GroundColor=(0.020, 0.075, 0.100), ColorB=(0.060, 0.170, 0.200),
-                           ColorC=(0.550, 0.650, 0.650), LineColor=(0.020, 0.060, 0.080)),
+                           GroundColor=(0.050, 0.100, 0.080), ColorB=(0.100, 0.170, 0.120),
+                           ColorC=(0.500, 0.550, 0.450), LineColor=(0.030, 0.060, 0.045)),
 }
 
 
