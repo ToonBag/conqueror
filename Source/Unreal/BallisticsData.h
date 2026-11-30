@@ -29,18 +29,21 @@ public:
 
 	/** Chance (0-1) that a round passes through a hay bale cell instead of stopping in it. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", ClampMax = "1"))
-	float HayPassThroughChance = 0.7f;
+	float HayPassThroughChance = 0.5f;
 
 	/** Radius of a tree trunk (cm); rounds above the canopy block height pass. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "1", Units = "cm"))
 	float TreeTrunkRadius = 22.f;
 
 	// ------------------------------------------------------------------ Spread
-	// One-sigma angular error = weapon SpreadMrad x posture x stress x injury, plus recoil.
+	// One-sigma angular error = weapon SpreadMrad x posture x stress x injury (x target in cover, + aim error), plus recoil.
 
-	/** Braced: resting the rifle on low cover (hay, low wall, window sill). */
+	/**
+	 * Braced: resting the rifle on low cover (hay, low wall, window sill). 1 since GDD v0.83: the rest steadies the rifle
+	 * but the soldier keeps its head down behind the cover, so it shoots no better than standing (was 0.6).
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spread", meta = (ClampMin = "0.1"))
-	float BracedSpreadMultiplier = 0.6f;
+	float BracedSpreadMultiplier = 1.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spread", meta = (ClampMin = "0.1"))
 	float CrouchedSpreadMultiplier = 0.8f;
@@ -50,6 +53,22 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spread", meta = (ClampMin = "0.1"))
 	float InjuredSpreadMultiplier = 1.5f;
+
+	/**
+	 * Target in cover against the shooter (GDD §9.2 grid cover: hay, low wall, window, wall edge, tree): spread is
+	 * multiplied by this, as only a small, moving piece of the target shows. Half the effect when its back is to the
+	 * cover. 1 = cover only hides the body.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spread", meta = (ClampMin = "1"))
+	float CoveredTargetSpreadMultiplier = 1.f;
+
+	/**
+	 * Target in cover against the shooter: a one-sigma aim error of this size at the target (cm), added to the spread
+	 * in quadrature. Unlike the angular spread it doesn't shrink at close range, so cover protects at every range
+	 * (GDD §16.3). Half when its back is to the cover.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spread", meta = (ClampMin = "0", Units = "cm"))
+	float CoveredTargetAimErrorCm = 40.f;
 
 	/**
 	 * Stress widens spread by (1 / tier AccuracyMultiplier) ^ this. With the GDD §8.1 tiers (1.0 / 0.95 / 0.75 / 0.5)
@@ -72,7 +91,7 @@ public:
 
 	/** Samples used to estimate the hit chance shown in the HUD and used by target selection and bots. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spread", meta = (ClampMin = "4", ClampMax = "128"))
-	int32 EstimateSamples = 32;
+	int32 EstimateSamples = 64;
 
 	// ------------------------------------------------------------------ Posture (cm)
 

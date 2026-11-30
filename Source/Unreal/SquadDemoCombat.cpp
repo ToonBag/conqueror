@@ -1,7 +1,7 @@
 // Demo (non-shipping): combat-model comparison, hit-chance rolls (GDD §5.3, §9.1) against projectile combat (§16).
 // Server / standalone only; runs headless on a dedicated server (Scripts/CombatModeDemo.ps1) or in a PIE server world.
 //
-//   squad.DemoCombat [hitrate|engage|all = all] [rounds per trial = 40] [engagement reps = 12] [quit]
+//   squad.DemoCombat [hitrate|engage|all = all|duel] [rounds per trial = 40] [engagement reps = 12] [quit]
 //
 // For every target set-up (in the open standing / crouched / prone; braced or prone behind a hay bale, a low wall,
 // a window; crouched at a tree) and range (4-40 m) it finds one firing lane on the current map, then runs the same
@@ -10,6 +10,8 @@
 //
 // hitrate: the target is invulnerable and keeps its stance; the shooter fires N rounds. Hit rate, mean shown chance,
 //          exposure, body parts hit, rounds stopped by cover, stray hits.
+// duel:    (not in all) hit-rate trials with the target braced behind hay / a low wall / a window and the shooter
+//          standing, prone, and braced behind a copy of the same cover put one cell in front of it (4-40 m).
 // engage:  the target is shot for real (§5.1): the first hit injures it (it drops prone, wherever it is), the next
 //          kills it; a hit from 5 m or closer kills outright. Rounds and seconds to injure and to kill, and how
 //          often an injured target can't be finished within the time limit (out of sight or too little showing).
@@ -124,6 +126,7 @@ namespace
 		TArray<FString> ShotRows;
 		FTrialCounters Ctr;
 		FDelegateHandle ShotHandle;
+		TWeakObjectPtr<AActor> ShooterCoverOwner; // duel: owns the temporary cover cell in front of the shooter
 		// Saved console state.
 		int32 PrevBot = 1;
 		int32 PrevBallistics = 0;
@@ -393,11 +396,13 @@ namespace
 		return FString::Printf(TEXT("%d,%d,%d,%d,%d,%d"), C.Parts[0], C.Parts[1], C.Parts[2], C.Parts[3], C.Parts[4], C.Parts[5]);
 	}
 
-	void AddHitRateTrial(FDemo& D, TSharedRef<FLane> Lane, const FTargetCfg& Cfg, int32 Range, ESoldierStance ShooterStance, bool bBallistics)
+	void AddHitRateTrial(FDemo& D, TSharedRef<FLane> Lane, const FTargetCfg& Cfg, int32 Range, ESoldierStance ShooterStance, bool bBallistics,
+		const FString& ShooterTagIn = FString())
 	{
 		struct FState { float OrderAt = -1.f; float NoLos = 0.f; bool bLos = false; float FirstChance = -1.f; float FirstExposure = -1.f; };
 		TSharedRef<FState> St = MakeShared<FState>();
-		const FString Key = FString::Printf(TEXT("hitrate,%s,%s,%s,%s,%d,0"), ModeStr(bBallistics), StanceStr(ShooterStance), *Cfg.Name, CoverStr(Cfg.Cover), Range);
+		const FString ShooterTag = ShooterTagIn.IsEmpty() ? FString(StanceStr(ShooterStance)) : ShooterTagIn;
+		const FString Key = FString::Printf(TEXT("hitrate,%s,%s,%s,%s,%d,0"), ModeStr(bBallistics), *ShooterTag, *Cfg.Name, CoverStr(Cfg.Cover), Range);
 		FStep Step;
 		Step.Name = Key;
 		Step.Begin = [&D, Lane, Cfg, ShooterStance, bBallistics, Key]()
@@ -411,7 +416,7 @@ namespace
 			PlaceForTrial(D, *Lane, Cfg, ShooterStance);
 			ResetCounters(D, Key, false);
 		};
-		Step.Tick = [&D, Lane, St, Cfg, Range, ShooterStance, bBallistics](float T) -> bool
+		Step.Tick = [&D, Lane, St, Cfg, Range, ShooterStance, bBallistics, ShooterTag](float T) -> bool
 		{
 			ASoldier* Shooter = D.Shooter.Get();
 			ASoldier* Target = D.Target.Get();
@@ -448,12 +453,12 @@ namespace
 			const float Seconds = D.Clock - C.StartTime;
 			const int32 N = C.Resolved;
 			D.TrialRows.Add(FString::Printf(TEXT("%s,%s,%s,%s,%s,%d,%d,%.2f,%.1f,%d,%d,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%s,%.1f,%s,%s"),
-				TEXT("hitrate"), ModeStr(bBallistics), StanceStr(ShooterStance), *Cfg.Name, CoverStr(Cfg.Cover), Range, St->bLos ? 1 : 0,
+				TEXT("hitrate"), ModeStr(bBallistics), *ShooterTag, *Cfg.Name, CoverStr(Cfg.Cover), Range, St->bLos ? 1 : 0,
 				St->FirstChance, St->FirstExposure, N, C.Hits, N ? 100.0 * C.Hits / N : 0.0, N ? C.ChanceSum / N : 0.0,
 				N && bBallistics ? C.ExposureSum / N : -1.0, N && bBallistics ? C.SpreadSum / N : -1.0, C.CoverStops, C.Stray, C.Friendly,
 				*PartsStr(C), Seconds, *CellStr(Lane->Shooter), *CellStr(Lane->Target)));
 			UE_LOG(LogSquadDemoCombat, Log, TEXT("DemoCombat: %-10s %-8s shooter %-8s %-16s %2d m  shown %5.1f%%  hits %3d/%3d (%5.1f%%)%s"),
-				ModeStr(bBallistics), *Cfg.Name, StanceStr(ShooterStance), CoverStr(Cfg.Cover), Range, St->FirstChance, C.Hits, N,
+				ModeStr(bBallistics), *Cfg.Name, *ShooterTag, CoverStr(Cfg.Cover), Range, St->FirstChance, C.Hits, N,
 				N ? 100.0 * C.Hits / N : 0.0, St->bLos ? TEXT("") : TEXT("  NO LINE OF SIGHT"));
 			return true;
 		};
@@ -540,6 +545,45 @@ namespace
 	}
 
 	/** One step that finds the lane; the trials after it reuse it. */
+	/**
+	 * Duel: put a copy of the target's cover cell one cell in front of the shooter (or take it away again), so the
+	 * shooter braces on the same kind of cover, facing the target. Server-side grid cover only, no visuals.
+	 */
+	void AddShooterCoverStep(FDemo& D, TSharedRef<FLane> Lane, bool bAdd)
+	{
+		FStep Step;
+		Step.Name = bAdd ? TEXT("Shooter cover on") : TEXT("Shooter cover off");
+		Step.Begin = [&D, Lane, bAdd]()
+		{
+			AGridManager* Grid = D.Grid.Get();
+			if (!Grid)
+			{
+				return;
+			}
+			if (AActor* Old = D.ShooterCoverOwner.Get())
+			{
+				Grid->UnregisterCover(Old);
+				Old->Destroy();
+				D.ShooterCoverOwner.Reset();
+				Grid->NotifyCoverChanged();
+			}
+			const FGridCoverCell* TargetCover = Lane->bValid ? Grid->GetCoverCell(Lane->Cover) : nullptr;
+			if (!bAdd || !TargetCover)
+			{
+				return;
+			}
+			const FIntPoint Delta = Lane->Target - Lane->Shooter;
+			const FIntPoint Dir(FMath::Sign(Delta.X), FMath::Sign(Delta.Y));
+			const FGridCoverCell Copy = *TargetCover;
+			AActor* Owner = D.World->SpawnActor<AActor>();
+			D.ShooterCoverOwner = Owner;
+			Grid->RegisterCoverCell(Lane->Shooter + Dir, Copy.Type, Copy.bBlocksLineOfSight, Owner, Copy.bRunsAlongX, Copy.bPassable, Copy.bFillsCell);
+			Grid->NotifyCoverChanged();
+		};
+		Step.Tick = [](float) { return true; };
+		D.Steps.Add(MoveTemp(Step));
+	}
+
 	TSharedRef<FLane> AddFindLane(FDemo& D, ECoverType Cover, int32 Range)
 	{
 		TSharedRef<FLane> Lane = MakeShared<FLane>();
@@ -591,6 +635,15 @@ namespace
 	{
 		ASoldier::OnShotResolved.Remove(D.ShotHandle);
 		WriteFiles(D);
+		if (AActor* Old = D.ShooterCoverOwner.Get())
+		{
+			if (AGridManager* Grid = D.Grid.Get())
+			{
+				Grid->UnregisterCover(Old);
+				Grid->NotifyCoverChanged();
+			}
+			Old->Destroy();
+		}
 		for (int32 Pass = 0; Pass < 2; ++Pass)
 		{
 			for (const FSoldierRestore& R : D.Restore)
@@ -750,6 +803,7 @@ namespace
 		const FString What = Args.Num() > 0 ? Args[0].ToLower() : TEXT("all");
 		const bool bHitRate = What == TEXT("all") || What == TEXT("hitrate");
 		const bool bEngage = What == TEXT("all") || What == TEXT("engage");
+		const bool bDuel = What == TEXT("duel");
 		TSharedPtr<FDemo> New = MakeShared<FDemo>();
 		FDemo& D = *New;
 		D.World = World;
@@ -806,6 +860,37 @@ namespace
 			{ { TEXT("tree_crouched"), ECoverType::Tree, ESoldierStance::Crouched } },
 			{ { TEXT("tree_crouched"), ECoverType::Tree, ESoldierStance::Crouched } } });
 
+		if (bDuel)
+		{
+			// Cover against cover (GDD §16): the target braced behind hay / a low wall / a window, the shooter in the
+			// open (standing, prone) and braced behind the same kind of cover, facing it.
+			const TArray<int32> DuelRanges = { 4, 7, 10, 15, 20, 30, 40 };
+			for (const FCoverSet& Set : Sets)
+			{
+				if (Set.Cover != ECoverType::Soft && Set.Cover != ECoverType::LowWall && Set.Cover != ECoverType::Window)
+				{
+					continue;
+				}
+				const FTargetCfg& Cfg = Set.HitRate[0]; // braced
+				for (int32 Range : DuelRanges)
+				{
+					TSharedRef<FLane> Lane = AddFindLane(D, Set.Cover, Range);
+					for (const bool bBallistics : { false, true })
+					{
+						AddHitRateTrial(D, Lane, Cfg, Range, ESoldierStance::Standing, bBallistics);
+						AddHitRateTrial(D, Lane, Cfg, Range, ESoldierStance::Prone, bBallistics);
+					}
+					AddShooterCoverStep(D, Lane, true);
+					for (const bool bBallistics : { false, true })
+					{
+						AddHitRateTrial(D, Lane, Cfg, Range, ESoldierStance::Crouched, bBallistics, TEXT("braced"));
+					}
+					AddShooterCoverStep(D, Lane, false);
+				}
+			}
+			Sets.Reset();
+		}
+
 		const ESoldierStance ShooterStances[] = { ESoldierStance::Standing, ESoldierStance::Prone };
 		for (const FCoverSet& Set : Sets)
 		{
@@ -861,7 +946,7 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs CmdDemoCombat(
 		TEXT("squad.DemoCombat"),
-		TEXT("squad.DemoCombat [hitrate|engage|all=all] [rounds per trial=40] [engagement reps=12] [quit]: firing-range comparison of "
+		TEXT("squad.DemoCombat [hitrate|engage|all=all|duel] [rounds per trial=40] [engagement reps=12] [quit]: firing-range comparison of "
 			 "hit-chance rolls and projectile combat (GDD §16) on identical lanes: open / hay / low wall / window / tree, 4-40 m. "
 			 "Results in Saved/Demo/Combat; summarise with Scripts/Tests/compare_combat_modes.py."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&StartDemo),

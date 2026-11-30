@@ -886,8 +886,11 @@ public:
 	/** Where this soldier's rounds start when firing towards Toward (analytic, so it works on a dedicated server). */
 	FVector GetBallisticMuzzle(const FVector& Toward) const;
 
-	/** One-sigma angular error of the next round (mrad): weapon x posture x stress x injury + recoil. */
-	float GetBallisticSpreadMrad() const;
+	/**
+	 * One-sigma angular error of the next round (mrad): weapon x posture x stress x injury x target cover + recoil.
+	 * Against: the shot's chance info (its grid cover against this shooter widens the spread, GDD §16.3); null = none.
+	 */
+	float GetBallisticSpreadMrad(const FHitChanceInfo* Against = nullptr) const;
 
 	/** Server: a round fired by this soldier stopped (or ran out of range). Applies hits, stats and the tracer. */
 	void OnBallisticRoundResolved(const FBallisticRound& Round, const FBallisticTrace& Hit);

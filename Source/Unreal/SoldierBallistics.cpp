@@ -276,7 +276,7 @@ FVector ASoldier::GetBallisticMuzzle(const FVector& Toward) const
 	return Base + Dir * 95.f + FVector(0.f, 0.f, 22.f); // Prone: rifle out in front of the head.
 }
 
-float ASoldier::GetBallisticSpreadMrad() const
+float ASoldier::GetBallisticSpreadMrad(const FHitChanceInfo* Against) const
 {
 	const UBallisticsData* Data = UBallisticsSubsystem::GetData();
 	float Spread = GetWeaponData()->SpreadMrad;
@@ -298,6 +298,16 @@ float ASoldier::GetBallisticSpreadMrad() const
 	}
 	const float Accuracy = FMath::Max(GetStressEffects().AccuracyMultiplier, 0.05f);
 	Spread *= FMath::Pow(1.f / Accuracy, Data->StressSpreadExponent);
+	if (Against && Against->Cover != ECoverType::None)
+	{
+		// GDD §16.3: a target in cover shows only a small piece of itself, bobbing up and down, that is hard to pick
+		// out and track: the spread widens, and an aim error of a fixed size (cm at the target, so it counts at
+		// every range) is added. With its back to the cover it counts half (as §9.2).
+		const float Share = Against->bCoverLeaning ? 1.f : 0.5f;
+		Spread *= FMath::Lerp(1.f, Data->CoveredTargetSpreadMultiplier, Share);
+		const float ErrorMrad = Data->CoveredTargetAimErrorCm * Share * 10.f / FMath::Max(Against->DistanceMetres, 1.f); // cm per m = 10 mrad
+		Spread = FMath::Sqrt(Spread * Spread + ErrorMrad * ErrorMrad);
+	}
 	return Spread + RecoilMrad;
 }
 
@@ -311,7 +321,7 @@ void ASoldier::FillBallisticChance(const ASoldier& Target, FHitChanceInfo& Info)
 	const UBallisticsData* Data = UBallisticsSubsystem::GetData();
 	Info.bBallistic = true;
 	Info.bBraced = IsBraced();
-	Info.SpreadMrad = GetBallisticSpreadMrad();
+	Info.SpreadMrad = GetBallisticSpreadMrad(&Info); // Info.Cover is already filled in (GetHitChanceAgainst).
 
 	FBallisticShapes Shapes;
 	Target.GetHitShapes(Shapes);
@@ -430,7 +440,7 @@ void ASoldier::FireBallisticRound(ASoldier* Target, const FHitChanceInfo& Chance
 
 	// GDD §16: a random angular error, normal in both axes (server RNG only). Spread is read per round so recoil
 	// from the previous round of a burst counts.
-	const float Sigma = GetBallisticSpreadMrad() / 1000.f;
+	const float Sigma = GetBallisticSpreadMrad(&Chance) / 1000.f;
 	const float R = Sigma * FMath::Sqrt(-2.f * FMath::Loge(FMath::Max(Rng.FRand(), 1e-6f)));
 	const float Theta = Rng.FRand() * 2.f * PI;
 	const FVector Dir = (Forward + Right * (R * FMath::Cos(Theta)) + Up * (R * FMath::Sin(Theta))).GetSafeNormal();

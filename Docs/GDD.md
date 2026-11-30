@@ -1,7 +1,9 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.82 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.83 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.83):** **Cover protects much more against projectile fire** (§16.1, §16.3, §16.4, §9.1, §5.3; playtest: two soldiers in cover 7 m apart hit each other about half the time). A target in cover against the shooter (§9.2) now adds a one-sigma **aim error of 40 cm** at the target to the shooter's spread (half with its back to the cover), so only a small, bobbing piece of it shows and it is hard to hit at any range. Firing **braced** no longer narrows the spread (×1, was ×0.6): the soldier keeps its head down. Hay lets **50%** of rounds through (was 70%). The hit chance shown uses **64** sample rounds (was 32). Two soldiers braced behind walls or windows 7 m apart now hit 8-9% of the time (was 77%), 3-8% beyond 10 m; hay gives 11-16%. Fire at soldiers in the open is unchanged. Review: `Docs/Balancing/2026-11-30_cover_accuracy/`.
 
 > **Changelog (v0.82):** **Map choice when queuing** (§3.1, §3.4.1). The PLAY tab has a **MAP** row above the mode cards: **Any map** (the default) or one map from the lobby service's map pool (Farmstead, Small House). Only the party leader picks, before searching; the queue bar shows the map being searched for. Matchmaking only puts parties together whose choices agree: the same map, or *Any map* with anything. When every party in a match took *Any map*, the map is random from the pool, as before. A specific map can mean a longer wait when few players are online. **Cover in packaged builds:** walls, low walls, hay, trees and props were missing in the packaged (cooked) game because their meshes are built when the level is edited and cooking leaves those pieces out; cover now builds its meshes when the match starts if they are missing (no gameplay change: cover cells were always registered). **Playtest server** (`Docs/Playtest.md`): the cloud VM now also runs the lobby service, and friends' `Join.bat` starts the game on the main menu signed in to it, so they party up and queue there; its matchmaking starts an Opens match with one player a side after 15 s (playtest setting only; §3.4.1's numbers are unchanged).
 
@@ -370,7 +372,7 @@ A squad must stay together: its two furthest-apart living soldiers may never be 
 
 ### 5.3 Hit Chance Calculation
 
-> **Combat model (v0.67):** rifle, submachine-gun and machine-gun fire now uses **projectile combat (§16)** by default: each round is simulated and cover protects by hiding the body. The hit-chance roll below, and the flat cover reductions of §9.1, apply only with `squad.Ballistics 0`, kept for comparison. Range bands, maximum ranges, aim and fire times, automatic targeting and the stress tiers below still apply in both models.
+> **Combat model (v0.67):** rifle, submachine-gun and machine-gun fire now uses **projectile combat (§16)** by default: each round is simulated and cover protects by hiding the body. The hit-chance roll below, and the flat cover reductions of §9.1, apply only with `squad.Ballistics 0`, kept for comparison. With projectiles, cover hides the body and makes a target in it hard to aim at (§16.3): two soldiers in cover 7 m apart hit each other about **10%** of the time (v0.83). Range bands, maximum ranges, aim and fire times, automatic targeting and the stress tiers below still apply in both models.
 
 Every shot fired resolves through a hit chance calculation that combines all relevant attacker and defender factors into a single percentage value. This value is then tested against a random roll to determine whether the shot connects.
 
@@ -579,7 +581,7 @@ Soldiers can occupy cover positions on the map. Cover reduces incoming hit proba
 
 ### 9.1 Cover Protection Values
 
-With projectile combat (the default, §16) cover protects by physically stopping rounds; these flat reductions apply only with `squad.Ballistics 0` (hit-chance rolls, §5.3). Incoming fire hit chances are then reduced by the following flat percentages:
+With projectile combat (the default, §16) cover protects by physically stopping rounds and by adding an aim error against the soldier behind it (§16.3); these flat reductions apply only with `squad.Ballistics 0` (hit-chance rolls, §5.3). Incoming fire hit chances are then reduced by the following flat percentages:
 
 - **Soft Cover (Hay Bales):** 30% reduction.
 - **Low Wall / Half Wall:** 50% reduction.
@@ -1149,7 +1151,7 @@ _The game's combat model since v0.67 (server cvar `squad.Ballistics`, default **
 
 - Every round is its own projectile, simulated on the dedicated server only. It leaves the muzzle at **850 m/s**, stepped each server tick, and stops at the first thing it touches: the ground, cover, or a soldier. A round that touches nothing is dropped after **60 m**.
 - Cover uses the same shapes and heights as grenade collision (§7): walls, windows and bales are slabs across their cells; low walls stop rounds below **90 cm**, hay bales below **75 cm**, window walls everywhere except the opening (sill **90 cm** to top **200 cm**); full walls and corners stop everything; a tree stops rounds on its trunk (radius **22 cm**) below its canopy height.
-- Hay is soft: a round has a **70%** chance to pass through each bale cell it crosses.
+- Hay is soft: a round has a **50%** chance to pass through each bale cell it crosses (70% until v0.83).
 - No bullet drop at these ranges. Clients draw the tracer from the muzzle to where the round stopped, and play the shot when the round lands (about 0.01–0.05 s after firing).
 
 ### 16.2 Body and posture
@@ -1162,17 +1164,18 @@ _The game's combat model since v0.67 (server cvar `squad.Ballistics`, default **
 
 ### 16.3 Spread
 
-- Each round leaves with a random angular error, normal in both directions. One-sigma spread = weapon spread × posture × stress × injury, plus recoil:
+- Each round leaves with a random angular error, normal in both directions. One-sigma spread = weapon spread × posture × stress × injury, widened against a target in cover, plus recoil:
   - Weapon: **16 mrad** for every rifle and machine gun for now (32 cm at 20 m).
-  - Posture: braced **×0.6**, crouched **×0.8**, prone **×0.7**, standing ×1.
+  - Posture: braced **×1** (×0.6 until v0.83: resting the rifle steadies it, but the soldier keeps its head down), crouched **×0.8**, prone **×0.7**, standing ×1.
   - Stress: × (1 / the tier's accuracy multiplier, §8.1): ×1 / ×1.05 / ×1.33 / ×2 from Calm to Shocked.
   - Injured: **×1.5**.
+  - Target in cover (v0.83): when the target has cover against the shooter (§9.2: hay, low wall, window, wall edge or tree, within 60° of its direction), a one-sigma **aim error of 40 cm** at the target is added in quadrature (σ = √(spread² + (400 mm / range)²), e.g. 57 mrad at 7 m, 13 mrad at 30 m): only a small, bobbing piece of the target shows. Half (20 cm) when its back is to the cover. `CoveredTargetAimErrorCm`; `CoveredTargetSpreadMultiplier` (×1) can widen the angular spread as well.
   - Recoil: **+2 mrad** per round, recovering **8 mrad/s**, at most **10 mrad**.
 - The soldier aims where most of the target's visible body lies within its spread at that range: a head over a wall, a soldier's chest in the open.
 
 ### 16.4 Hit chance shown
 
-- The hit chance in the HUD, used for automatic targeting and by the bots, is an estimate: 32 sample rounds spread in a fixed pattern are traced against the target as it stands now, and the share that reach it is the chance. The readout also shows how much of the target is exposed, e.g. "28% - 14% EXPOSED (BRACED)".
+- The hit chance in the HUD, used for automatic targeting and by the bots, is an estimate: 64 sample rounds (32 until v0.83) spread in a fixed pattern are traced against the target as it stands now, and the share that reach it is the chance. The readout also shows how much of the target is exposed, e.g. "28% - 14% EXPOSED (BRACED)".
 - Automatic target choice (§5.3) ignores enemies with nothing showing, and drops an automatic target that ducks fully out of sight; an explicit attack order still fires at a hidden target.
 
 ### 16.5 Hits, friendly fire and stress
@@ -1190,9 +1193,18 @@ _The game's combat model since v0.67 (server cvar `squad.Ballistics`, default **
 
 ### 16.7 Comparison with hit-chance rolls (2026-11-23)
 
+_These findings predate v0.83, which made cover protect much more (§16.3); see 16.8._
+
 Firing-range demo and 40 + 40 AI matches (§11.2), full review in `Docs/Balancing/2026-11-23_combat_modes/`. Findings, not rules:
 
 - The hit chance shown matches what happens in both models (within about 2 points at the firing range).
 - Projectile hit rates fall smoothly with range (standing target in the open, standing shooter: 100% at 4 m, 51% at 16 m, 11% at 40 m), where rolls are flat inside each band (about 65% from 8 to 20 m). Target and shooter stance matter only with projectiles: a prone target at 20 m is hit 16% of the time against 36% standing, and a prone shooter hits more.
 - Braced behind cover at 12-20 m, soldiers are hit about as often in both models (about 25% rolls, 18-33% projectiles). At 4 m cover does little against projectiles, and beyond 20 m a low wall still lets 5-7% of rounds hit the head, where rolls give 0%.
 - Out of cover a hit does the same in both models (about half injure, 10% kill at 5 m or less, 40% finish an injured soldier). A soldier injured while braced behind cover drops prone out of sight and can't be finished from the front in either model. That is the main source of injured-only stalemates, which rose from 6 to 11 of 40 matches with projectiles.
+
+### 16.8 Cover against cover (2026-11-30, v0.83)
+
+Firing range (`squad.DemoCombat duel`) and 20 AI matches, review in `Docs/Balancing/2026-11-30_cover_accuracy/`. Findings, not rules:
+
+- Target braced behind a low wall or window, shooter braced behind the same cover: hit **15%** at 4 m, **8-9%** at 7 m, 4-8% at 10-15 m, 1-5% at 20-40 m (before: 100 / 77 / 77-53 / 36-4%). Behind hay: 16% at 4-10 m, 8-11% at 15-20 m. A standing or prone shooter in the open does about the same. The shown chance is within about 3 points of the real rate.
+- AI matches: as quick as before (2.6 min, almost all by annihilation), since most fire is at soldiers in the open; hit rates against targets behind wall edges fell from 22% to 7% and behind low walls from 19% to 7.5%.
