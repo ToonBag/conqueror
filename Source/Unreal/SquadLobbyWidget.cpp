@@ -4,6 +4,7 @@
 #include "SquadPlayerController.h" // complete type for SquadDeployWidget.h
 #include "SquadLobbySubsystem.h"
 #include "SquadUIStyle.h"
+#include "SquadSettingsPanel.h"
 #include "AudioDevice.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -34,10 +35,6 @@ namespace
 	constexpr double ToastSeconds = 6.0;
 
 	const TCHAR* const TabNames[] = { TEXT("Play"), TEXT("Social"), TEXT("Regiment"), TEXT("Profile"), TEXT("Leaderboards"), TEXT("Settings") };
-	const TCHAR* const WindowModes[] = { TEXT("Fullscreen"), TEXT("Borderless"), TEXT("Windowed") };
-	const TCHAR* const Qualities[] = { TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Epic") };
-	const float FrameLimits[] = { 30.f, 60.f, 120.f, 144.f, 0.f };
-	const TCHAR* const AudioSection = TEXT("/Script/Unreal.SquadAudio"); // Shared with the in-match audio widget.
 
 	UHorizontalBoxSlot* AddH(UHorizontalBox* Box, UWidget* Child, bool bFill = false, const FMargin& Pad = FMargin(0.f), EVerticalAlignment VAlign = VAlign_Center)
 	{
@@ -751,91 +748,16 @@ UWidget* USquadLobbyWidget::BuildProfileTab()
 
 // ---------------------------------------------------------------- Settings (GDD §3.4.2)
 
-UWidget* USquadLobbyWidget::Cycler(const FString& Label, const TArray<FString>& Options, int32& Index, UTextBlock*& OutValue)
-{
-	UWidgetTree& Tree = *WidgetTree;
-	Index = FMath::Clamp(Index, 0, FMath::Max(0, Options.Num() - 1));
-	UHorizontalBox* Row = Tree.ConstructWidget<UHorizontalBox>();
-	AddH(Row, Sized(Tree, MakeText(Tree, Label.ToUpper(), EFont::Label, 10, TextLo), 200.f));
-	UTextBlock* Value = MakeText(Tree, Options.IsValidIndex(Index) ? Options[Index] : FString(), EFont::Heading, 14, TextHi, ETextJustify::Center);
-	OutValue = Value;
-	int32* IndexPtr = &Index;
-	auto Step = [this, Options, IndexPtr, Value](int32 Delta)
-	{
-		if (Options.Num() == 0) { return; }
-		*IndexPtr = (*IndexPtr + Delta + Options.Num()) % Options.Num();
-		Value->SetText(FText::FromString(Options[*IndexPtr]));
-	};
-	AddH(Row, SmallButton(TEXT("<"), [Step]() { Step(-1); }, Accent));
-	AddH(Row, Sized(Tree, Value, 200.f), false, FMargin(8.f, 0.f));
-	AddH(Row, SmallButton(TEXT(">"), [Step]() { Step(1); }, Accent));
-	return Row;
-}
-
 UWidget* USquadLobbyWidget::BuildSettingsTab()
 {
 	UWidgetTree& Tree = *WidgetTree;
 	UVerticalBox* Box = Tree.ConstructWidget<UVerticalBox>();
 
-	// ---- Video: read the current values.
-	UGameUserSettings* S = GEngine ? GEngine->GetGameUserSettings() : nullptr;
-	Resolutions.Reset();
-	UKismetSystemLibrary::GetSupportedFullscreenResolutions(Resolutions);
-	const FIntPoint Current = S ? S->GetScreenResolution() : FIntPoint(1920, 1080);
-	Resolutions.AddUnique(Current);
-	Resolutions.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.X * A.Y < B.X * B.Y; });
-	TArray<FString> ResNames;
-	for (const FIntPoint& R : Resolutions)
+	// ---- Video, audio, camera: shared with the in-match menu.
 	{
-		ResNames.Add(FString::Printf(TEXT("%d x %d"), R.X, R.Y));
-	}
-	ResolutionIndex = Resolutions.IndexOfByKey(Current);
-	if (S)
-	{
-		const EWindowMode::Type Mode = S->GetFullscreenMode();
-		WindowModeIndex = Mode == EWindowMode::Fullscreen ? 0 : Mode == EWindowMode::WindowedFullscreen ? 1 : 2;
-		QualityIndex = FMath::Clamp(S->GetOverallScalabilityLevel(), 0, 3); // -1 (custom) shows as Low; Apply sets it.
-		VSyncIndex = S->IsVSyncEnabled() ? 1 : 0;
-		const float Limit = S->GetFrameRateLimit();
-		FrameLimitIndex = 4;
-		for (int32 i = 0; i < 4; ++i)
-		{
-			if (FMath::IsNearlyEqual(Limit, FrameLimits[i], 0.5f)) { FrameLimitIndex = i; }
-		}
-	}
-	{
-		UVerticalBox* V = Tree.ConstructWidget<UVerticalBox>();
-		AddV(V, MakeSectionHeader(Tree, TEXT("Video")), FMargin(0.f, 0.f, 0.f, 10.f));
-		AddV(V, Cycler(TEXT("Window mode"), { WindowModes[0], WindowModes[1], WindowModes[2] }, WindowModeIndex, WindowModeText), FMargin(0.f, 3.f));
-		AddV(V, Cycler(TEXT("Resolution"), ResNames, ResolutionIndex, ResolutionText), FMargin(0.f, 3.f));
-		AddV(V, Cycler(TEXT("Quality"), { Qualities[0], Qualities[1], Qualities[2], Qualities[3] }, QualityIndex, QualityText), FMargin(0.f, 3.f));
-		AddV(V, Cycler(TEXT("V-sync"), { TEXT("Off"), TEXT("On") }, VSyncIndex, VSyncText), FMargin(0.f, 3.f));
-		AddV(V, Cycler(TEXT("Frame-rate limit"), { TEXT("30"), TEXT("60"), TEXT("120"), TEXT("144"), TEXT("Unlimited") }, FrameLimitIndex, FrameLimitText), FMargin(0.f, 3.f));
-		AddV(V, ActionButton(TEXT("Apply"), [this]() { ApplyVideoSettings(); }, true), FMargin(0.f, 10.f, 0.f, 0.f), HAlign_Left);
-		AddV(Box, Sized(Tree, MakePanel(Tree, V, FMargin(20.f, 14.f)), 640.f), FMargin(0.f, 0.f, 0.f, 14.f), HAlign_Left);
-	}
-
-	// ---- Audio: the same values as the in-match audio widget; applies at once.
-	if (GConfig)
-	{
-		GConfig->GetFloat(AudioSection, TEXT("MasterVolume"), Volume, GGameUserSettingsIni);
-		GConfig->GetBool(AudioSection, TEXT("bMuted"), bMuted, GGameUserSettingsIni);
-	}
-	{
-		UVerticalBox* V = Tree.ConstructWidget<UVerticalBox>();
-		AddV(V, MakeSectionHeader(Tree, TEXT("Audio")), FMargin(0.f, 0.f, 0.f, 10.f));
-		UHorizontalBox* Row = Tree.ConstructWidget<UHorizontalBox>();
-		AddH(Row, Sized(Tree, MakeText(Tree, TEXT("MASTER VOLUME"), EFont::Label, 10, TextLo), 200.f));
-		AddH(Row, SmallButton(TEXT("-"), [this]() { SetVolume(Volume - 0.1f, false); }, Accent));
-		VolumeText = MakeText(Tree, TEXT(""), EFont::Numeric, 14, TextHi, ETextJustify::Center);
-		AddH(Row, Sized(Tree, VolumeText, 200.f), false, FMargin(8.f, 0.f));
-		AddH(Row, SmallButton(TEXT("+"), [this]() { SetVolume(Volume + 0.1f, false); }, Accent));
-		UButton* Mute = SmallButton(TEXT("MUTE"), [this]() { SetVolume(Volume, !bMuted); }, Warn);
-		AddH(Row, Mute, false, FMargin(14.f, 0.f, 0.f, 0.f));
-		MuteText = Cast<UTextBlock>(Mute->GetContent());
-		AddV(V, Row, FMargin(0.f, 3.f));
-		AddV(Box, Sized(Tree, MakePanel(Tree, V, FMargin(20.f, 14.f)), 640.f), FMargin(0.f, 0.f, 0.f, 14.f), HAlign_Left);
-		SetVolume(Volume, bMuted);
+		USquadSettingsPanel* Panel = CreateWidget<USquadSettingsPanel>(this, USquadSettingsPanel::StaticClass());
+		Panel->OnNotice = [this](const FString& Msg) { if (USquadLobbySubsystem* L = Lobby()) { L->AddNotice(Msg); } };
+		AddV(Box, Panel, FMargin(0.f), HAlign_Left);
 	}
 
 	// ---- Account (development sign-in).
@@ -892,55 +814,4 @@ UWidget* USquadLobbyWidget::BuildSettingsTab()
 		AddV(Box, Sized(Tree, MakePanel(Tree, V, FMargin(20.f, 14.f)), 640.f), FMargin(0.f), HAlign_Left);
 	}
 	return Box;
-}
-
-void USquadLobbyWidget::ApplyVideoSettings()
-{
-	UGameUserSettings* S = GEngine ? GEngine->GetGameUserSettings() : nullptr;
-	if (!S)
-	{
-		return;
-	}
-	const EWindowMode::Type Modes[] = { EWindowMode::Fullscreen, EWindowMode::WindowedFullscreen, EWindowMode::Windowed };
-	S->SetFullscreenMode(Modes[FMath::Clamp(WindowModeIndex, 0, 2)]);
-	if (Resolutions.IsValidIndex(ResolutionIndex))
-	{
-		S->SetScreenResolution(Resolutions[ResolutionIndex]);
-	}
-	S->SetOverallScalabilityLevel(FMath::Clamp(QualityIndex, 0, 3));
-	S->SetVSyncEnabled(VSyncIndex == 1);
-	S->SetFrameRateLimit(FrameLimits[FMath::Clamp(FrameLimitIndex, 0, 4)]);
-	S->ApplySettings(/*bCheckForCommandLineOverrides*/ false); // Also saves GameUserSettings.ini.
-	if (USquadLobbySubsystem* L = Lobby())
-	{
-		L->AddNotice(TEXT("Video settings applied."));
-	}
-}
-
-void USquadLobbyWidget::SetVolume(float InVolume, bool bInMuted)
-{
-	Volume = FMath::Clamp(FMath::RoundToFloat(InVolume * 10.f) / 10.f, 0.f, 1.f);
-	bMuted = bInMuted;
-	if (GConfig)
-	{
-		GConfig->SetFloat(AudioSection, TEXT("MasterVolume"), Volume, GGameUserSettingsIni);
-		GConfig->SetBool(AudioSection, TEXT("bMuted"), bMuted, GGameUserSettingsIni);
-		GConfig->Flush(false, GGameUserSettingsIni);
-	}
-	if (UWorld* World = GetWorld())
-	{
-		if (FAudioDevice* Device = World->GetAudioDeviceRaw())
-		{
-			Device->SetTransientPrimaryVolume(bMuted ? 0.f : Volume);
-		}
-	}
-	if (VolumeText)
-	{
-		VolumeText->SetText(FText::FromString(FString::Printf(TEXT("%03d%%"), FMath::RoundToInt(Volume * 100.f))));
-		VolumeText->SetColorAndOpacity(FSlateColor(bMuted ? TextFaint : TextHi));
-	}
-	if (MuteText)
-	{
-		MuteText->SetText(FText::FromString(bMuted ? TEXT("UNMUTE") : TEXT("MUTE")));
-	}
 }

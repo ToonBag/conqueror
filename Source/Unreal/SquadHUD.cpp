@@ -7,6 +7,7 @@
 #include "SquadJoinError.h"
 #include "SquadDebriefWidget.h"
 #include "SquadDeployWidget.h"
+#include "SquadMatchMenuWidget.h"
 #include "SquadHUDWidget.h"
 #include "SquadUIStyle.h"
 #include "SquadPlayerController.h"
@@ -68,6 +69,7 @@ void ASquadHUD::DrawHUD()
 	UpdateDebrief(*PC);
 	UpdateDeployWidget(*PC);
 	UpdateHUDWidget(*PC); // GDD §13.4: squad bar, score bar, kill feed and notices (UMG).
+	UpdateMatchMenu(*PC); // GDD §13: Esc menu, over everything else.
 	if (DebriefWidget && DebriefWidget->IsReportShown())
 	{
 		bSquadBarVisible = false;
@@ -128,6 +130,11 @@ void ASquadHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		DeployWidget->RemoveFromParent();
 		DeployWidget = nullptr;
 	}
+	if (MatchMenuWidget)
+	{
+		MatchMenuWidget->RemoveFromParent();
+		MatchMenuWidget = nullptr;
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -151,6 +158,25 @@ void ASquadHUD::UpdateHUDWidget(ASquadPlayerController& PC)
 		{
 			HUDWidget->SetVisibility(Want);
 		}
+	}
+}
+
+void ASquadHUD::UpdateMatchMenu(ASquadPlayerController& PC)
+{
+	const bool bOpen = PC.IsMatchMenuOpen() && PC.IsLocalController();
+	if (bOpen && !MatchMenuWidget)
+	{
+		MatchMenuWidget = CreateWidget<USquadMatchMenuWidget>(&PC, USquadMatchMenuWidget::StaticClass());
+		if (MatchMenuWidget)
+		{
+			MatchMenuWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			MatchMenuWidget->AddToViewport(60);
+		}
+	}
+	else if (!bOpen && MatchMenuWidget)
+	{
+		MatchMenuWidget->RemoveFromParent();
+		MatchMenuWidget = nullptr;
 	}
 }
 

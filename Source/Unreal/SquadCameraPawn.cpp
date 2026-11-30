@@ -1,5 +1,7 @@
 #include "SquadCameraPawn.h"
 
+#include "SquadSettingsPanel.h" // SquadSettings::GetCameraSpeed
+
 #include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 
@@ -33,14 +35,14 @@ void ASquadCameraPawn::Pan(const FVector2D& Input, float DeltaSeconds)
 	const FVector Forward = Yaw.RotateVector(FVector::ForwardVector);
 	const FVector Right = Yaw.RotateVector(FVector::RightVector);
 	const float ZoomFactor = SpringArm->TargetArmLength / ReferenceArmLength;
-	AddActorWorldOffset((Forward * Input.X + Right * Input.Y).GetClampedToMaxSize(1.f) * PanSpeed * ZoomFactor * DeltaSeconds);
+	AddActorWorldOffset((Forward * Input.X + Right * Input.Y).GetClampedToMaxSize(1.f) * PanSpeed * SquadSettings::GetCameraSpeed() * ZoomFactor * DeltaSeconds);
 }
 
 void ASquadCameraPawn::Rotate(float Input, float DeltaSeconds)
 {
 	if (!FMath::IsNearlyZero(Input))
 	{
-		AddActorWorldRotation(FRotator(0.f, Input * RotateSpeed * DeltaSeconds, 0.f));
+		AddActorWorldRotation(FRotator(0.f, Input * RotateSpeed * SquadSettings::GetCameraSpeed() * DeltaSeconds, 0.f));
 	}
 }
 

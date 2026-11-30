@@ -58,11 +58,6 @@ private:
 	UButton* ActionButton(const FString& Label, TFunction<void()> Fn, bool bPrimary = false, bool bEnabled = true);
 	/** A small square button (kick, accept). */
 	UButton* SmallButton(const FString& Label, TFunction<void()> Fn, const FLinearColor& Color);
-	/** "<  value  >" row for a setting with a fixed list of options. */
-	UWidget* Cycler(const FString& Label, const TArray<FString>& Options, int32& Index, UTextBlock*& OutValue);
-	void ApplyVideoSettings();
-	void SetVolume(float Volume, bool bMuted);
-
 	USquadLobbySubsystem* Lobby() const;
 
 	ETab ActiveTab = ETab::Play;
@@ -94,21 +89,4 @@ private:
 	UPROPERTY() TObjectPtr<UEditableTextBox> SignInField;
 	UPROPERTY() TObjectPtr<UTextBlock> SignInStatus;
 	UPROPERTY() TObjectPtr<UEditableTextBox> AccountField;
-
-	// SETTINGS tab state (applied with APPLY; audio applies at once).
-	TArray<FIntPoint> Resolutions;
-	int32 WindowModeIndex = 0;
-	int32 ResolutionIndex = 0;
-	int32 QualityIndex = 3;
-	int32 VSyncIndex = 0;
-	int32 FrameLimitIndex = 1;
-	float Volume = 1.f;
-	bool bMuted = false;
-	UPROPERTY() TObjectPtr<UTextBlock> VolumeText;
-	UPROPERTY() TObjectPtr<UTextBlock> MuteText;
-	UTextBlock* WindowModeText = nullptr;
-	UTextBlock* ResolutionText = nullptr;
-	UTextBlock* QualityText = nullptr;
-	UTextBlock* VSyncText = nullptr;
-	UTextBlock* FrameLimitText = nullptr;
 };

@@ -249,10 +249,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Squad|Tactical Map")
 	bool IsTacticalMapOpen() const { return bTacticalMapOpen; }
 
+	/** GDD §13: the in-match menu (Esc). While it is open the battlefield takes no input; the match keeps running. */
+	bool IsMatchMenuOpen() const { return bMatchMenuOpen; }
+	void SetMatchMenuOpen(bool bOpen);
+
 	/** Master volume (0-1) and mute: local settings from the HUD's audio widget, saved in GameUserSettings.ini. */
 	float GetMasterVolume() const { return MasterVolume; }
 	bool IsAudioMuted() const { return bAudioMuted; }
 	void SetMasterVolume(float Volume);
+	/** Re-reads the saved volume / mute (GameUserSettings.ini) and applies it: the settings panel calls this. */
+	void LoadAudioSettings();
 	void SetAudioMuted(bool bMuted);
 
 	UFUNCTION(BlueprintCallable, Category = "Squad|Tactical Map")
@@ -566,7 +572,6 @@ private:
 	float MasterVolume = 1.f;
 	bool bAudioMuted = false;
 	bool bVolumeDragging = false;
-	void LoadAudioSettings();
 	void SaveAudioSettings() const;
 	void ApplyAudioVolume() const;
 	/** The HUD's mute button and volume slider. True if it used the mouse this frame. */
@@ -712,6 +717,7 @@ private:
 	bool bTacticalMapPanning = false;
 
 	bool bLootMenuOpen = false;
+	bool bMatchMenuOpen = false;
 	bool bLoadoutOpen = true;
 
 	FContextMenu ContextMenu;
