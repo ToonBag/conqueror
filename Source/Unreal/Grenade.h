@@ -80,8 +80,11 @@ public:
 	 * cover in the way counts unless bCoverShields, see AGridManager::IsBlastShielded). Shared by grenades (shielded) and C4
 	 * (GDD §7.2, not shielded). Radii in metres; Instigator is credited with kills.
 	 */
-	static void ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadius, float InKillChance, float InCloseStunDuration,
-		float InStunRadius, float InStunDuration, const class ASoldier* Instigator, EKillMethod Method, bool bCoverShields = false);
+	/** GDD §7.1: stun seconds at Metres from the blast, InMax on the blast point down to InMin at InStunRadius. */
+	static float StunDurationAt(float Metres, float InStunRadius, float InMax, float InMin);
+
+	static void ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadius, float InKillChance, float InStunMaxDuration,
+		float InStunRadius, float InStunMinDuration, const class ASoldier* Instigator, EKillMethod Method, bool bCoverShields = false);
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Grenade")
@@ -125,8 +128,8 @@ private:
 	// Copied from USoldierData at launch.
 	float KillRadius = 1.f;
 	float KillChance = 0.1f;
-	float CloseStunDuration = 7.f;
+	float StunMaxDuration = 10.f;
 	float StunRadius = 5.f;
-	float StunDuration = 5.f;
+	float StunMinDuration = 3.f;
 	float Fuse = 0.5f;
 };
