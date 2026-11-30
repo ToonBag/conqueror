@@ -561,8 +561,10 @@ public:
 	/** GDD §7, §13: while the player holds Alt to aim a grenade, the soldier turns to face the aimed point and keeps
 	 *  facing it (ahead of its attack target, so firing pauses) until StopGrenadeAim. The player's controller sends
 	 *  it only when the aimed cell changes. Refused while it can't act, is injured, dragging, or deployment-locked. */
+	UFUNCTION(BlueprintCallable, Category = "Soldier")
 	bool AimGrenadeAt(const FVector& Point);
 	/** Alt released: the aim facing ends; a soldier standing still with no target keeps looking that way. */
+	UFUNCTION(BlueprintCallable, Category = "Soldier")
 	void StopGrenadeAim();
 	/** True while a grenade aim (Alt held) turns this soldier. Server only. */
 	UFUNCTION(BlueprintPure, Category = "Soldier|Testing")
