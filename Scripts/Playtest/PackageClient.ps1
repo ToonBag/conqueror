@@ -38,10 +38,15 @@ $OutDir = Join-Path $Root "Playtest"
 $ArchiveDir = Join-Path $OutDir $Name
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
-"Packaging $Name (this cooks content; the first run takes a while)..."
+# Cook every map in DefaultGame.ini's MapsToCook (main menu and all playable maps): -map limits the cook to the
+# maps it names, and a matchmade match can send players to any map in the lobby's pool.
+$Maps = @(Select-String -Path (Join-Path $Root "Config\DefaultGame.ini") -Pattern '^\+MapsToCook=\(FilePath="([^"]+)"\)' |
+    ForEach-Object { $_.Matches[0].Groups[1].Value })
+if ($Maps.Count -eq 0) { $Maps = @("/Game/Maps/MainMenu", "/Game/Maps/Farmstead") }
+"Packaging $Name with maps $($Maps -join ', ') (this cooks content; the first run takes a while)..."
 & $RunUAT BuildCookRun "-project=$Project" -noP4 -platform=Win64 -clientconfig=Development `
     -build -cook -stage -pak -archive "-archivedirectory=$ArchiveDir" `
-    -map=/Game/Maps/Farmstead -nocompileeditor -unattended -utf8output
+    "-map=$($Maps -join '+')" -nocompileeditor -unattended -utf8output
 if ($LASTEXITCODE -ne 0) { throw "BuildCookRun failed (exit $LASTEXITCODE). See the log above." }
 
 # BuildCookRun archives into <dir>\Windows.
@@ -52,18 +57,38 @@ if (-not (Test-Path (Join-Path $GameDir "Unreal.exe"))) { throw "Packaged Unreal
 # Playtest.json, updates the game if the host has published a newer build, then joins with ?Build=<id>.
 Set-Content -Path (Join-Path $GameDir "Join.bat") -Value "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Play.ps1`"" -Encoding ASCII
 Copy-Item (Join-Path $PSScriptRoot "Client\Play.ps1") $GameDir -Force
+# The Visual C++ runtime the game needs; Play.ps1 installs it once if the PC doesn't have it.
+$VcRedist = Join-Path $EngineRoot "Engine\Extras\Redist\en-us\vc_redist.x64.exe"
+if (Test-Path $VcRedist) {
+    New-Item -ItemType Directory -Force (Join-Path $GameDir "Redist") | Out-Null
+    Copy-Item $VcRedist (Join-Path $GameDir "Redist") -Force
+} else { Write-Warning "vc_redist.x64.exe not found at ${VcRedist}; friends without the Visual C++ runtime can't start the game." }
 $PlaytestCfg = [ordered]@{ build = $BuildId; host = $HostAddress; port = $Port; lobbyPort = $LobbyPort; updateUrl = $UpdateUrl }
 Set-Content -Path (Join-Path $GameDir "Playtest.json") -Value ($PlaytestCfg | ConvertTo-Json) -Encoding ASCII
 
-$Readme = @"
-SQUAD COMMAND - PLAYTEST BUILD $BuildId
-
+$Start = if ($LobbyPort -gt 0) { @"
+1. Unzip anywhere (not inside Program Files) and run Join.bat. If Windows says it protected your PC,
+   click "More info" and then "Run anyway". The first time, it may install the Microsoft Visual C++
+   runtime: say Yes when Windows asks. When the host has published a newer build, Join.bat downloads it
+   first (about 550 MB), then starts the game.
+2. The game opens on the main menu. Type a player name and sign in (the top-right corner says ONLINE).
+   - To play together: one of you (the party leader) types a friend's name in the PARTY panel and presses
+     INVITE; the friend presses ACCEPT. Your party always plays on one team.
+   - The leader picks a MAP (Any map, Farmstead or Small House) and presses FIND MATCH on Opens.
+   - A match starts when there is someone on each side (bots play missing squads). The game loads the map
+     by itself; after the debrief, Return to lobby takes you back to the menu.
+   - "Can't reach the lobby": the host's server isn't running. Ask the host, then run Join.bat again.
+"@ } else { @"
 1. Unzip anywhere and run Join.bat. It connects to the host's server on port $Port.
    (No host address baked in? It asks for the one the host gave you.)
-   When the host has published a newer build, Join.bat downloads it first and then starts the game.
    If Windows says it protected your PC, click "More info" and then "Run anyway".
 2. If you see a map but nobody else, the connection failed and you are in an offline copy. A red box
    says why if the server refused you. Close it, check with the host, and try again.
+"@ }
+$Readme = @"
+SQUAD COMMAND - PLAYTEST BUILD $BuildId
+
+$Start
 3. Controls (you command one squad of 4):
    - 1-4 or left click a soldier: select.  Left click ground: move.
    - Shift + left click ground: face that way.  Shift + left click an enemy: attack it.

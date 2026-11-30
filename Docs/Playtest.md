@@ -128,10 +128,18 @@ checks the firewall and prints the rule to add.
 ## For friends
 
 1. Unzip, run `Join.bat` (type the host's address if asked). It updates the game first when the host has
-   published a newer build. If Windows says it protected your PC, click *More info* → *Run anyway*.
-2. Seeing the map but nobody else means you are in an offline copy: a red box says why if the server refused
-   you. Close it and run `Join.bat` again, or check with the host.
-3. Bug reports: say what happened and when, and send `Unreal\Saved\Logs\Unreal.log` from the game folder.
+   published a newer build, and the first time installs the Microsoft Visual C++ runtime if the PC lacks it
+   (bundled in `Redist\`; Windows asks for permission). If Windows says it protected your PC, click
+   *More info* → *Run anyway*.
+2. **Cloud server:** the game opens on the main menu. Sign in with a name, invite friends by name in the PARTY
+   panel, and the leader picks a map and presses **Find match** on Opens. *Can't reach the lobby* means the
+   VM isn't running. The zip's `README-PLAYTEST.txt` says the same for friends.
+3. **Home server:** seeing the map but nobody else means you are in an offline copy: a red box says why if the
+   server refused you. Close it and run `Join.bat` again, or check with the host.
+4. Bug reports: say what happened and when, and send `Unreal\Saved\Logs\Unreal.log` from the game folder.
+
+The client package cooks every map in `MapsToCook` (`DefaultGame.ini`): a map missing there can't be played
+from a packaged client even if the lobby's pool (`Backend/LobbyService/appsettings.json`) offers it.
 
 ## Limits of this setup
 

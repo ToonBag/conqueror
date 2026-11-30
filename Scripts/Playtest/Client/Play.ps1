@@ -68,6 +68,17 @@ if ($Cfg.updateUrl) {
     if ($latest -and $latest.PSObject.Properties["lobbyPort"]) { $Cfg | Add-Member -NotePropertyName lobbyPort -NotePropertyValue $latest.lobbyPort -Force }
 }
 
+# The game needs the Microsoft Visual C++ runtime (2015-2022, x64). Install it once from the copy in Redist\
+# if this PC doesn't have it (Windows asks for permission).
+$VcKey = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
+$HasVc = (Test-Path $VcKey) -and ((Get-ItemProperty $VcKey -ErrorAction SilentlyContinue).Installed -eq 1)
+$VcRedist = Join-Path $GameDir "Redist\vc_redist.x64.exe"
+if (-not $HasVc -and (Test-Path $VcRedist)) {
+    Write-Host "Installing the Microsoft Visual C++ runtime the game needs (say Yes when Windows asks)..." -ForegroundColor Cyan
+    try { Start-Process $VcRedist -ArgumentList "/install", "/passive", "/norestart" -Verb RunAs -Wait }
+    catch { Write-Host "The Visual C++ runtime wasn't installed ($($_.Exception.Message)). The game may not start." -ForegroundColor Yellow }
+}
+
 $HostAddress = $Cfg.host
 if (-not $HostAddress) { $HostAddress = Read-Host "Host address (from the host, e.g. 34.89.10.20)" }
 if (-not $HostAddress) { exit 1 }
