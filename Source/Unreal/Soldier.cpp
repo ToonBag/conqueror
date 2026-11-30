@@ -8,6 +8,7 @@
 #include "LootSystem.h"
 #include "SoldierAnimInstance.h"
 #include "SoldierData.h"
+#include "SoldierGhost.h"
 #include "SoldierVisualData.h"
 #include "SquadGameState.h"
 #include "SquadGameMode.h"
@@ -484,6 +485,7 @@ void ASoldier::BeginPlay()
 
 void ASoldier::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ClearLocalGhost();
 	if (Grid)
 	{
 		Grid->UnregisterSoldier(this);
@@ -3199,9 +3201,58 @@ void ASoldier::UpdateLocalVisibility()
 	const bool bHide = CVarRevealAllSoldiers.GetValueOnGameThread() == 0 && !IsVisibleToTeam(PC->PlayerTeam);
 	if (bHide != IsHidden())
 	{
+		// Sight lost: leave a ghost at the last pose this client drew, before the hide takes the model away.
+		// Sight regained: the real soldier takes over from the ghost at once.
+		if (bHide && bShownLocally)
+		{
+			SpawnLocalGhost();
+		}
+		else if (!bHide)
+		{
+			ClearLocalGhost();
+		}
 		SetActorHiddenInGame(bHide);
 		SetActorEnableCollision(!bHide);
 	}
+	bShownLocally |= !bHide;
+}
+
+void ASoldier::SpawnLocalGhost()
+{
+	ClearLocalGhost();
+	UWorld* World = GetWorld();
+	if (!World || !VisualData || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	if (VisualData->EnemyGhostHoldTime + VisualData->EnemyGhostFadeTime <= 0.f)
+	{
+		return; // Ghosts turned off.
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.ObjectFlags |= RF_Transient;
+	ASoldierGhost* Ghost = World->SpawnActor<ASoldierGhost>(GetActorLocation(), GetActorRotation(), Params);
+	if (!Ghost)
+	{
+		return;
+	}
+	if (!Ghost->CopyFrom(*this, VisualData->EnemyGhostMaterial.LoadSynchronous(), VisualData->EnemyGhostColor,
+		VisualData->EnemyGhostOpacity, VisualData->EnemyGhostHoldTime, VisualData->EnemyGhostFadeTime))
+	{
+		Ghost->Destroy();
+		return;
+	}
+	LocalGhost = Ghost;
+}
+
+void ASoldier::ClearLocalGhost()
+{
+	if (ASoldierGhost* Ghost = LocalGhost.Get())
+	{
+		Ghost->Destroy();
+	}
+	LocalGhost.Reset();
 }
 
 void ASoldier::ShowHitPreview(const FString& Text)

@@ -230,6 +230,7 @@ UCLASS()
 class UNREAL_API ASoldier : public APawn
 {
 	GENERATED_BODY()
+	friend class ASoldierGhost; // Copies the model's pose and the held props when sight is lost (GDD §9.3).
 
 public:
 	ASoldier();
@@ -1057,6 +1058,9 @@ private:
 	FIntPoint GetStandCell() const { return bStepping ? StepCell : CurrentCell; }
 	bool IsFacingYaw(float Yaw, float ToleranceDegrees = 10.f) const;
 	void UpdateLocalVisibility();
+	/** Client: leaves a fading ghost where this enemy was last seen (GDD §9.3). */
+	void SpawnLocalGhost();
+	void ClearLocalGhost();
 	void UpdateStress(float DeltaSeconds);
 	void OnShocked();
 	/** Cross-fire stress on squad-mates between this soldier and Target (GDD §8.2). */
@@ -1071,6 +1075,11 @@ private:
 
 	/** Server-owned: an enemy soldier currently has line of sight to this one. */
 	bool bSpottedByEnemy = false;
+
+	/** Client: this soldier has been drawn for the local player at least once (so a ghost has a real last sighting). */
+	bool bShownLocally = false;
+	/** Client: the fading last-seen ghost, while there is one (GDD §9.3). */
+	TWeakObjectPtr<class ASoldierGhost> LocalGhost;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AGridManager> Grid;
