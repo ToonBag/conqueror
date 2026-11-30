@@ -56,7 +56,7 @@ bool ASoldierGhost::CopyFrom(const ASoldier& Source, UMaterialInterface* Materia
 	SetActorTransform(Source.GetActorTransform());
 
 	// The uniformed model, frozen in its current pose.
-	const USkeletalMeshComponent* Model = Source.Model;
+	USkeletalMeshComponent* Model = Source.Model; // Non-const: CopyPoseFromSkeletalComponent takes a mutable pointer (only reads it).
 	if (Model && Model->IsVisible() && Model->GetSkeletalMeshAsset())
 	{
 		UPoseableMeshComponent* Pose = NewObject<UPoseableMeshComponent>(this, TEXT("GhostModel"));
