@@ -1,7 +1,9 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.82 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.83 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.83):** **Smooth walking** (§10.2). Walking soldiers no longer freeze for a moment at every cell: the server used to stand a soldier still for one tick at each cell centre before starting the next step, and clients chased each 20 Hz update and then waited for the next one. Now the server carries the soldier straight on into the next step, and clients dead-reckon the soldier along its known path between updates, smoothing out corrections. No change to speeds or pathing. Debug: `squad.MoveTrace 1` logs every moving soldier's position each frame on that machine, and `squad.MoveTestShuttle N` walks the local player's soldier 1 back and forth from the client.
 
 > **Changelog (v0.82):** **Map choice when queuing** (§3.1, §3.4.1). The PLAY tab has a **MAP** row above the mode cards: **Any map** (the default) or one map from the lobby service's map pool (Farmstead, Small House). Only the party leader picks, before searching; the queue bar shows the map being searched for. Matchmaking only puts parties together whose choices agree: the same map, or *Any map* with anything. When every party in a match took *Any map*, the map is random from the pool, as before. A specific map can mean a longer wait when few players are online. **Cover in packaged builds:** walls, low walls, hay, trees and props were missing in the packaged (cooked) game because their meshes are built when the level is edited and cooking leaves those pieces out; cover now builds its meshes when the match starts if they are missing (no gameplay change: cover cells were always registered). **Playtest server** (`Docs/Playtest.md`): the cloud VM now also runs the lobby service, and friends' `Join.bat` starts the game on the main menu signed in to it, so they party up and queue there; its matchmaking starts an Opens match with one player a side after 15 s (playtest setting only; §3.4.1's numbers are unchanged).
 
@@ -672,6 +674,8 @@ Dimensions mathematically scale based on the player count:
 Soldiers move cell-by-cell along calculated paths. Movement is **8-directional**: soldiers may step orthogonally or diagonally. A diagonal step covers √2 squares (≈1.41 m) and so takes ≈1.41× as long at the same speed; pathfinding (A*) uses these costs. Diagonal steps may not cut corners — both orthogonally adjacent squares must be passable.
 
 **Changing course** is immediate: a move order given mid-step does not wait for the soldier to reach the next cell centre. The server picks the shortest way to the new destination from the soldier's position: finish the step, turn back to the cell it is leaving, or head straight for the new route's first cell (if that cell can be stepped into now). A soldier dragging or being dragged (§5.4) still finishes its step.
+
+**Continuous walking (v0.83):** a soldier walks a path without stopping at cell centres: it goes straight on into the next step with whatever distance it had left that tick (it only stops at the end of the path, or when the next cell is blocked). On clients a walking soldier is shown where the server has it now, worked out from the last update by walking it on along its step and path at its speed for the time since that update (plus half the ping, at most 0.35 s); when a new update shows the guess was a little off, the soldier stays where it is shown and the difference fades out over a fraction of a second (while walking, never slowing it below half its speed) instead of making it jump or wait. Movement itself stays server-only.
 
 - **Standing (Base Speed):** 2.4 squares per second (240 uu/s).
 - **Crouched:** ≈1.58 squares per second (66%).

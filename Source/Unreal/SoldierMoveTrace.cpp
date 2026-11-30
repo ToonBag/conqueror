@@ -13,12 +13,12 @@ namespace
 	TAutoConsoleVariable<int32> CVarMoveTrace(
 		TEXT("squad.MoveTrace"), 0,
 		TEXT("1: log every moving soldier's position, speed and step state every frame, on this world (server and clients; debug)."),
-		ECVF_Cheat);
+		ECVF_Default);
 
 	TAutoConsoleVariable<int32> CVarMoveTestShuttle(
 		TEXT("squad.MoveTestShuttle"), 0,
 		TEXT("N > 0 (client): the local player's soldier 1 walks N cells east, waits a second, walks back, and so on, ordered from the client like a click (debug)."),
-		ECVF_Cheat);
+		ECVF_Default);
 }
 
 void ASoldier::TickMoveDebug(float DeltaSeconds)
@@ -31,9 +31,9 @@ void ASoldier::TickMoveDebug(float DeltaSeconds)
 		MoveTraceQuietTime = (IsMoving() || Speed > 1.f) ? 0.f : MoveTraceQuietTime + DeltaSeconds;
 		if (MoveTraceQuietTime < 0.3f)
 		{
-			UE_LOG(LogSquadMoveTrace, Log, TEXT("MoveTrace %s %s t=%.4f dt=%.4f x=%.2f y=%.2f v=%.1f step=%d path=%d cell=%d,%d"),
+			UE_LOG(LogSquadMoveTrace, Log, TEXT("MoveTrace %s %s t=%.4f dt=%.4f x=%.2f y=%.2f v=%.1f step=%d path=%d cell=%d,%d err=%.1f netx=%.2f age=%.3f spd=%.0f"),
 				HasAuthority() ? TEXT("S") : TEXT("C"), *GetName(), GetWorld()->GetTimeSeconds(), DeltaSeconds,
-				Location.X, Location.Y, Speed, bStepping ? 1 : 0, Path.Num(), CurrentCell.X, CurrentCell.Y);
+				Location.X, Location.Y, Speed, bStepping ? 1 : 0, Path.Num(), CurrentCell.X, CurrentCell.Y, NetSmoothError.Size(), NetState.Location.X, GetWorld()->GetTimeSeconds() - LastNetStateTime, GetCurrentMoveSpeed());
 		}
 	}
 	MoveTraceLastLocation = Location;

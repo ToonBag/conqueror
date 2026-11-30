@@ -1634,21 +1634,29 @@ void ASoldier::TickClient(float DeltaSeconds)
 		}
 	}
 
-	// Glide to the server's position at a little over walking pace (faster when far behind), and snap if a
-	// teleport or a long hitch left it far away.
+	// Dead reckoning (GDD §10.2): show the soldier where the server has it now (the last update walked on along
+	// its step and path at its speed), plus an offset that absorbs each update's correction and fades out, so
+	// it never stops and waits for the next 20 Hz update. A teleport or a long hitch snaps.
 	if (bHasNetLocation)
 	{
-		const FVector Location = GetActorLocation();
-		const FVector Target = NetState.Location;
-		const float Distance = FVector::Dist(Location, Target);
-		if (Distance > 300.f)
+		const FVector Target = GetExtrapolatedNetLocation();
+		// Fade the error out; while walking, at no more than half the walking speed, so pulling a soldier that
+		// ran a little ahead back never reads as a stop (it slows down a little for a moment instead).
+		const float ErrorSize = NetSmoothError.Size();
+		float Fade = ErrorSize * (1.f - FMath::Exp(-8.f * DeltaSeconds));
+		if (NetState.bStepping && ErrorSize < 100.f)
 		{
-			SetActorLocation(Target);
+			Fade = FMath::Min(Fade, GetCurrentMoveSpeed() * 0.5f * DeltaSeconds);
 		}
-		else if (Distance > 0.1f)
+		NetSmoothError = ErrorSize > KINDA_SMALL_NUMBER ? NetSmoothError * ((ErrorSize - Fade) / ErrorSize) : FVector::ZeroVector;
+		if (NetSmoothError.Size() > 300.f || NetSmoothError.Size() < 0.05f)
 		{
-			const float Speed = FMath::Max(GetCurrentMoveSpeed() * 1.25f, Distance * 8.f);
-			SetActorLocation(FMath::VInterpConstantTo(Location, Target, DeltaSeconds, Speed));
+			NetSmoothError = FVector::ZeroVector;
+		}
+		const FVector Shown = Target + NetSmoothError;
+		if (!GetActorLocation().Equals(Shown, 0.01f))
+		{
+			SetActorLocation(Shown);
 		}
 		const FRotator Desired(0.f, NetState.Yaw, 0.f);
 		if (!GetActorRotation().Equals(Desired, 0.5f))
@@ -1658,6 +1666,54 @@ void ASoldier::TickClient(float DeltaSeconds)
 	}
 
 	TickCosmetics(DeltaSeconds);
+}
+
+FVector ASoldier::GetExtrapolatedNetLocation() const
+{
+	const FSoldierNetState& S = NetState;
+	const UWorld* World = GetWorld();
+	if (!S.bStepping || !Grid || !World)
+	{
+		return S.Location; // Standing (or waiting for a blocked cell): no guessing.
+	}
+	// The update left the server half a ping ago and arrived LastNetStateTime; cap the guess so a stalled
+	// connection doesn't walk the soldier far ahead.
+	float Ping = 0.f;
+	if (const APlayerController* PC = World->GetFirstPlayerController(); PC && PC->PlayerState)
+	{
+		Ping = PC->PlayerState->GetPingInMilliseconds() * 0.001f;
+	}
+	const float Ahead = FMath::Min(World->GetTimeSeconds() - LastNetStateTime + Ping * 0.5f, 0.35f);
+	const ASoldier* Dragger = S.DraggedBy.Get();
+	float Remaining = (Dragger ? Dragger->GetCurrentMoveSpeed() : GetCurrentMoveSpeed()) * FMath::Max(Ahead, 0.f);
+
+	FVector At = S.Location;
+	auto WalkTo = [&](FIntPoint Cell)
+	{
+		const FVector C = Grid->CellToWorld(Cell);
+		const FVector To(C.X, C.Y, At.Z);
+		const float D = FVector::Dist2D(At, To);
+		if (D >= Remaining)
+		{
+			At += (To - At).GetSafeNormal2D() * Remaining;
+			Remaining = 0.f;
+			return false;
+		}
+		At = To;
+		Remaining -= D;
+		return true;
+	};
+	if (WalkTo(S.StepCell))
+	{
+		for (const FIntPoint& Cell : S.Path)
+		{
+			if (!WalkTo(Cell))
+			{
+				break;
+			}
+		}
+	}
+	return At;
 }
 
 void ASoldier::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -1755,7 +1811,13 @@ void ASoldier::WriteNetState()
 void ASoldier::OnRep_NetState()
 {
 	LastNetStateTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	const bool bHadNetLocation = bHasNetLocation;
 	ReadNetState();
+	if (bHadNetLocation)
+	{
+		// The new update moves the estimate (TickClient): keep the soldier shown where it is and fade the difference out.
+		NetSmoothError = GetActorLocation() - GetExtrapolatedNetLocation();
+	}
 }
 
 void ASoldier::ReadNetState()
@@ -1769,6 +1831,7 @@ void ASoldier::ReadNetState()
 	{
 		// First update: start where the server has the soldier.
 		SetActorLocationAndRotation(S.Location, FRotator(0.f, S.Yaw, 0.f));
+		NetSmoothError = FVector::ZeroVector;
 		bHasNetLocation = true;
 	}
 	CurrentCell = S.CurrentCell;
@@ -2168,7 +2231,7 @@ bool ASoldier::FindSetupRestPitch(const FVector& GripWorld, float Yaw, float& Ou
 
 void ASoldier::UpdateSetupWeaponVisual(float DeltaSeconds)
 {
-	// GDD §6.1 (cosmetic): as the set-up runs, the gun swings from the gunner's hands down onto its bipod: on the
+	// GDD §10.2 (cosmetic): as the set-up runs, the gun swings from the gunner's hands down onto its bipod: on the
 	// ground when prone, on top of the hay, low wall or window sill in front otherwise. Set up, it traverses with
 	// the gunner and kicks back a little per round instead of playing the rifle's fire clip.
 	if (!HasModel() || !WeaponModel->GetStaticMesh())
@@ -2229,7 +2292,7 @@ void ASoldier::TearDownWeapon()
 
 void ASoldier::UpdateWeaponSetup(float DeltaSeconds)
 {
-	// GDD §6.1: a machine gun fires only once set up. The soldier sets it up whenever it stands still, facing
+	// GDD §10.2: a machine gun fires only once set up. The soldier sets it up whenever it stands still, facing
 	// the way it means to fire (its target, else its facing order, else the way it stands). Once set up it can
 	// fire across an arc centred on that direction. Moving, a target or facing order outside the arc, a change
 	// of stance, or anything that takes its hands (stun, drag, medkit, buildable) tears it down.
@@ -2778,7 +2841,7 @@ void ASoldier::UpdateAutoTarget(float DeltaSeconds)
 	float BestChance = -1.f;
 	float CurrentChance = -1.f;
 	ASoldier* Current = AttackTarget.Get();
-	// GDD §6.1: a set-up machine gun prefers targets inside its arc, so it doesn't tear down to swing round
+	// GDD §10.2: a set-up machine gun prefers targets inside its arc, so it doesn't tear down to swing round
 	// while there is still something to shoot at in front of it.
 	const bool bPreferArc = bWeaponSetUp && HasSetupWeapon();
 	ASoldier* BestInArc = nullptr;
@@ -2907,7 +2970,7 @@ void ASoldier::UpdateAttack(float DeltaSeconds)
 	}
 	if (HasSetupWeapon() && !bWeaponSetUp)
 	{
-		return; // GDD §6.1: a machine gun must be set up first (UpdateWeaponSetup).
+		return; // GDD §10.2: a machine gun must be set up first (UpdateWeaponSetup).
 	}
 	if (AimRemaining > 0.f)
 	{
@@ -2916,7 +2979,7 @@ void ASoldier::UpdateAttack(float DeltaSeconds)
 	}
 
 	ShotCooldown -= DeltaSeconds;
-	// GDD §6.1: a burst's rounds go out at the cyclic rate, then the burst pause. A rifle's "burst" is one
+	// GDD §10.2: a burst's rounds go out at the cyclic rate, then the burst pause. A rifle's "burst" is one
 	// round, so it waits the shot interval. Stress stretches the wait between trigger pulls (§8.1). Rounds due
 	// within one frame are all fired (an MG 42 fires a round every 0.05 s, faster than a slow frame).
 	const UWeaponData* W = GetWeaponData();
@@ -3371,7 +3434,7 @@ void ASoldier::NotifyWeaponChanged()
 	bReloading = false;
 	ReloadRemaining = 0.f;
 	ClearAttack();
-	TearDownWeapon(); // GDD §6.1: a machine gun picked up must be set up before it fires.
+	TearDownWeapon(); // GDD §10.2: a machine gun picked up must be set up before it fires.
 	RefreshWeaponModel();
 }
 
@@ -3665,7 +3728,7 @@ void ASoldier::UpdateStatusLabel()
 	}
 	else if (bSettingUpWeapon)
 	{
-		Text = FString::Printf(TEXT("SETTING UP %ds"), FMath::CeilToInt(SetupRemaining)); // GDD §6.1.
+		Text = FString::Printf(TEXT("SETTING UP %ds"), FMath::CeilToInt(SetupRemaining)); // GDD §10.2.
 		Color = FColor(255, 200, 90);
 	}
 	else if (bReloading)

@@ -306,7 +306,7 @@ public:
 	 */
 	void EquipStartingWeapon(UWeaponData* NewWeapon);
 
-	// ---------------------------------------------------------------- Machine gun set-up (GDD §6.1)
+	// ---------------------------------------------------------------- Machine gun set-up (GDD §10.2)
 
 	/** The held weapon must be set up before it fires (a machine gun). */
 	bool HasSetupWeapon() const;
@@ -996,8 +996,13 @@ private:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastReloadSound();
 
-	/** A server update has arrived: TickClient glides towards NetState.Location. */
+	/** A server update has arrived: TickClient shows the soldier at the server's position. */
 	bool bHasNetLocation = false;
+
+	/** Client: where the server's soldier is now, dead-reckoned from NetState along its step and path (GDD §10.2). */
+	FVector GetExtrapolatedNetLocation() const;
+	/** Client: the shown position's offset from GetExtrapolatedNetLocation, set when an update arrives, fading to zero. */
+	FVector NetSmoothError = FVector::ZeroVector;
 
 	/** World time of the last NetState update. Timers only count down for a moment past it (a paused one stays put). */
 	float LastNetStateTime = 0.f;
@@ -1141,9 +1146,9 @@ private:
 	FLootInventory Inventory;
 	float AimRemaining = 0.f;
 	float ShotCooldown = 0.f;
-	/** Rounds fired so far in the burst in progress (GDD §6.1); 0 between bursts. */
+	/** Rounds fired so far in the burst in progress (GDD §10.2); 0 between bursts. */
 	int32 BurstRoundsFired = 0;
-	/** GDD §6.1 machine gun set-up: set up (can fire across its arc), or setting up with SetupRemaining to go. */
+	/** GDD §10.2 machine gun set-up: set up (can fire across its arc), or setting up with SetupRemaining to go. */
 	bool bWeaponSetUp = false;
 	bool bSettingUpWeapon = false;
 	float SetupRemaining = 0.f;
