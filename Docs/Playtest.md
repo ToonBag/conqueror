@@ -20,13 +20,21 @@ bypasses it for its own launcher.
 
 | Piece | What it does |
 |---|---|
-| Windows Server VM (`e2-standard-2`, 64 GB disk, London) | Runs the dedicated server. Its agent (`Scripts/Playtest/Cloud/VmAgent.ps1`) keeps it on the newest build, restarts it if it crashes, reports status, and shuts the VM down after 45 minutes with no players. |
-| Firewall rule | UDP 17777 open to everyone, so there are no friends' IPs to list. The VM gets a new address at every start; `CloudServer.ps1 -Start` writes it into `latest.json`, where friends' `Join.bat` reads it (`CloudSetup.ps1 -StaticIp` reserves a fixed one instead, ~$7/month). |
+| Windows Server VM (`e2-standard-2`, 64 GB disk, London) | Runs the **lobby service** (GDD §14.5) and one **matchmade dedicated server**. Its agent (`Scripts/Playtest/Cloud/VmAgent.ps1`) keeps both on the newest build, restarts them if they crash, reports status, and shuts the VM down after 45 minutes with nobody in the lobby or on the server. |
+| Firewall rules | UDP 17777 (game) and TCP 7350 (lobby) open to everyone, so there are no friends' IPs to list. The VM gets a new address at every start; `CloudServer.ps1 -Start` writes it into `latest.json`, where friends' `Join.bat` reads it (`CloudSetup.ps1 -StaticIp` reserves a fixed one instead, ~$7/month). |
 | `<project>-squad-server` bucket (private) | The server's files (engine ~15 GB once, project files per build), its settings (`server.json`) and status. |
 | `<project>-squad-client` bucket | Game zips and `latest.json`, readable by anyone with the link (not listable). |
 
-Strangers who find the address can join a match but can't reach anything else: the VM holds nothing personal.
-Matches restart 30 s after a result, or as soon as every player has left.
+`Join.bat` starts the game on the **main menu**, signed in to the VM's lobby: players type a name the first
+time, party up (invite by name), the leader picks a map (or *Any map*) and presses **Find match** on Opens.
+The lobby sends the match to the dedicated server, which loads the map for those players; after the debrief
+everyone goes back to the menu. On this server an Opens match starts with **one player a side after 15 s**
+(bots play missing squads), so two friends can play each other straight away (`Release.ps1 -OpensMinPerSide
+2 -OpensFillSeconds 60` brings back the GDD's numbers). One server means one match at a time; other parties
+wait for a free server.
+
+Strangers who find the address can sign in and queue but can't reach anything else: the VM holds nothing
+personal. The lobby refuses other builds, and the server admits only players the lobby sent.
 
 **Cost** (approximate; check Google's pricing calculator): about $0.18 an hour while the VM runs (including
 the Windows licence and its address), so a 3-hour session costs well under $1. When stopped you pay only for
@@ -43,7 +51,7 @@ players (`CloudServer.ps1 -IdleStop <minutes>`, 0 = never). A new VM with nothin
    credit still applies.
 2. Install the Google Cloud CLI for Windows (<https://cloud.google.com/sdk/docs/install>), then in a new
    PowerShell: `gcloud auth login`.
-3. Run the setup with your project ID. It creates the buckets, firewall rule and VM, and writes
+3. Run the setup with your project ID. It creates the buckets, firewall rules and VM, and writes
    `Scripts/Playtest/cloud.json` (not committed: it names your project):
    ```powershell
    .\Scripts\Playtest\CloudSetup.ps1 -ProjectId squad-playtest-123456
@@ -60,40 +68,42 @@ Close the editor (Live Coding blocks the build), commit, then:
 .\Scripts\Playtest\Release.ps1
 ```
 
-It builds the server code, packages the client, stamps both with one build ID (`<date>-<time>-<commit>`),
-uploads what changed, switches the server over (it restarts within ~15 s, ending a match in progress) and
-publishes the zip. About 5–15 minutes, unattended. Friends just run `Join.bat` again: it sees the new build,
-downloads it, replaces their copy (keeping their settings and logs) and joins.
+It builds the server code, packages the client, publishes the lobby service (self-contained, so the VM needs
+no .NET; needs the .NET 9 SDK on this PC), stamps everything with one build ID (`<date>-<time>-<commit>`),
+uploads what changed, switches the VM over (lobby and server restart within ~15 s, ending a match in
+progress) and publishes the zip. About 5–15 minutes, unattended. Friends just run `Join.bat` again: it sees
+the new build, downloads it, replaces their copy (keeping their settings and logs) and opens the menu.
 
-The server refuses any other build with a message telling the player to run `Join.bat` again, so nobody plays
+The lobby refuses any other build with a message telling the player to run `Join.bat` again, so nobody plays
 a mismatched client.
 
 ### Each session
 
 ```powershell
-.\Scripts\Playtest\CloudServer.ps1 -Start     # boot the VM; the server is up 2-3 minutes later
-.\Scripts\Playtest\CloudServer.ps1            # status: build, players, recent joins / results
+.\Scripts\Playtest\CloudServer.ps1 -Start     # boot the VM; lobby and server are up 2-3 minutes later
+.\Scripts\Playtest\CloudServer.ps1            # status: build, lobby sign-ins, players, recent joins / results
 .\Scripts\Playtest\CloudServer.ps1 -Stop      # afterwards: stop paying for the VM
 ```
 
-- **Settings:** the match starts once 2 players have joined (a bot plays any empty squad). Change with
-  `CloudServer.ps1 -Players 4 -SquadsPerTeam 2` (2v2), `-NoBots` / `-Bots`, `-IdleStop <minutes>`; settings
-  are kept for later releases (`Release.ps1 -Players ...` sets them too). Changing them restarts the server.
+- **Settings:** match size comes from the queue (above). `CloudServer.ps1 -NoBots` / `-Bots`,
+  `-IdleStop <minutes>`; settings are kept for later releases. Changing them restarts lobby and server.
 - **Address:** new at every start. Friends' `Join.bat` picks it up from `latest.json`, so start the VM before
   they run it. `CloudServer.ps1` prints the current one.
 - **New friends:** send them the newest zip (`Playtest\SquadCommand-Playtest-<build>.zip`, or the download
   link `Release.ps1` prints). After that, `Join.bat` keeps them up to date.
-- **Logs:** `CloudServer.ps1 -Log` shows the server log's end.
+- **Logs:** `CloudServer.ps1 -Log` shows the server log's end; `-Log -Lobby` the lobby's, `-Log -Agent` the
+  VM agent's.
 
 ### When something goes wrong
 
 - *Status says no report yet / stale:* the VM is still booting, or stopped. A brand-new VM waits for the first
   release, and after an engine upload it downloads ~15 GB before starting the server.
-- *Friend sees an offline map with a red box:* the box says why (an old build: run `Join.bat` again).
-- *Friend sees an offline map with no box:* the connection timed out: check the VM is running (it may have
-  stopped itself when idle) and that the friend ran `Join.bat` after `-Start`, so it read the new address.
-- To look inside the VM: the agent's log is `C:\SquadServer\Logs\agent.log` and the server's
-  `C:\SquadServer\Logs\Server.log`. You can open them over RDP (set a Windows password in the VM's page of
+- *Menu says it can't reach the lobby:* the VM is stopped (it may have stopped itself when idle) or still
+  booting, or the friend ran `Join.bat` before `-Start` and has the old address: run it again.
+- *Lobby refuses the sign-in (build):* an old build: run `Join.bat` again.
+- *Match found but the friend lands on an offline map:* check `CloudServer.ps1 -Log` for the refusal.
+- To look inside the VM: the agent's log is `C:\SquadServer\Logs\agent.log`, the server's
+  `C:\SquadServer\Logs\Server.log` and the lobby's `C:\SquadServer\Logs\Lobby.log`. You can open them over RDP (set a Windows password in the VM's page of
   the Cloud console and add a firewall rule for TCP 3389 from your own IP only).
 
 ## Home server (alternative)

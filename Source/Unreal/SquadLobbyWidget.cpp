@@ -429,7 +429,8 @@ void USquadLobbyWidget::Refresh()
 	QueueBar->SetVisibility(bOnline && Party.bQueued ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	if (Party.bQueued)
 	{
-		QueueTitle->SetText(FText::FromString(FString::Printf(TEXT("SEARCHING  ·  %s"), *ModeName(Party.QueueMode))));
+		QueueTitle->SetText(FText::FromString(FString::Printf(TEXT("SEARCHING  ·  %s  ·  %s"), *ModeName(Party.QueueMode),
+			*USquadLobbySubsystem::MapDisplayName(Party.QueueMap).ToUpper())));
 		const FString State = Party.QueueState == TEXT("found") ? TEXT("Match found: the server is loading the map")
 			: Party.QueueState == TEXT("waiting_server") ? TEXT("Match ready: waiting for a free server")
 			: TEXT("Looking for players");
@@ -604,6 +605,29 @@ UWidget* USquadLobbyWidget::BuildPlayTab()
 	UVerticalBox* Box = Tree.ConstructWidget<UVerticalBox>();
 	AddV(Box, MakeSectionHeader(Tree, TEXT("Choose a battle")), FMargin(0.f, 0.f, 0.f, 12.f));
 
+	// Map choice (GDD §3.4.1): the leader picks before searching; "Any map" matches with every party.
+	if (bOnline && L->GetMapPool().Num() > 0)
+	{
+		const bool bCanPick = L->IsLeader() && !Party.bQueued;
+		UHorizontalBox* MapRow = Tree.ConstructWidget<UHorizontalBox>();
+		AddH(MapRow, MakeText(Tree, TEXT("MAP"), EFont::Label, 9, Accent), false, FMargin(0.f, 0.f, 14.f, 0.f), VAlign_Center);
+		TArray<FString> Choices = { FString() };
+		Choices.Append(L->GetMapPool());
+		const FString Current = Party.bQueued ? Party.QueueMap : L->GetSelectedMap();
+		for (const FString& Choice : Choices)
+		{
+			const FString C = Choice;
+			AddH(MapRow, ActionButton(USquadLobbySubsystem::MapDisplayName(C),
+				[this, C]() { if (USquadLobbySubsystem* Lb = Lobby()) { Lb->SetSelectedMap(C); } },
+				/*bPrimary*/ C == Current, bCanPick), false, FMargin(0.f, 0.f, 8.f, 0.f), VAlign_Center);
+		}
+		if (!bCanPick && !Party.bQueued)
+		{
+			AddH(MapRow, MakeText(Tree, TEXT("THE PARTY LEADER PICKS THE MAP"), EFont::Label, 9, TextFaint), false, FMargin(8.f, 0.f, 0.f, 0.f), VAlign_Center);
+		}
+		AddV(Box, MapRow, FMargin(0.f, 0.f, 0.f, 12.f));
+	}
+
 	auto Why = [&](const FString& Mode, int32 MaxParty) -> FString
 	{
 		if (!bOnline) { return TEXT("Not connected to the lobby"); }
@@ -637,8 +661,9 @@ UWidget* USquadLobbyWidget::BuildPlayTab()
 	{
 		// What's new.
 		UVerticalBox* News = Tree.ConstructWidget<UVerticalBox>();
-		AddV(News, MakeText(Tree, TEXT("WHAT'S NEW  ·  v0.81"), EFont::Label, 9, Accent), FMargin(0.f, 0.f, 0.f, 6.f));
+		AddV(News, MakeText(Tree, TEXT("WHAT'S NEW  ·  v0.82"), EFont::Label, 9, Accent), FMargin(0.f, 0.f, 0.f, 6.f));
 		const TCHAR* Lines[] = {
+			TEXT("Pick a map before you search, or take any map."),
 			TEXT("Main menu and lobby: parties, Opens and Ranked matchmaking."),
 			TEXT("Return to lobby from the debrief."),
 			TEXT("Diorama art direction and tactical glass UI."),

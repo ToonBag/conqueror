@@ -9,6 +9,7 @@
 #include "HAL/IConsoleManager.h"
 #include "IWebSocket.h"
 #include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Modules/ModuleManager.h"
 #include "Serialization/JsonReader.h"
@@ -72,7 +73,7 @@ namespace
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs CmdLobby(TEXT("squad.Lobby"),
-		TEXT("Lobby dev command: invite <name> | accept | decline | leave | kick <name> | queue <opens|ranked> | cancel"),
+		TEXT("Lobby dev command: invite <name> | accept | decline | leave | kick <name> | queue <opens|ranked> [map|any] | cancel"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			if (USquadLobbySubsystem* Lobby = FromWorld(World))
@@ -281,6 +282,19 @@ void USquadLobbySubsystem::OnMessage(const FString& Text)
 	if (Type == TEXT("welcome"))
 	{
 		Me = ReadPlayer(*Msg->GetObjectField(TEXT("you")));
+		MapPool.Reset();
+		const TArray<TSharedPtr<FJsonValue>>* Maps = nullptr;
+		if (Msg->TryGetArrayField(TEXT("maps"), Maps))
+		{
+			for (const TSharedPtr<FJsonValue>& V : *Maps)
+			{
+				MapPool.Add(V->AsString());
+			}
+		}
+		if (!MapPool.Contains(SelectedMap))
+		{
+			SelectedMap.Reset();
+		}
 		Connection = ELobbyConnection::Online;
 		StatusText = FString::Printf(TEXT("Signed in as %s"), *Me.Name);
 		Invites.Reset();
@@ -344,6 +358,7 @@ void USquadLobbySubsystem::ReadParty(const FJsonObject& Msg)
 		New.bQueued = true;
 		New.QueueMode = (*Queue)->GetStringField(TEXT("mode"));
 		New.QueueState = (*Queue)->GetStringField(TEXT("state"));
+		(*Queue)->TryGetStringField(TEXT("map"), New.QueueMap);
 		New.QueueStart = FPlatformTime::Seconds() - (*Queue)->GetNumberField(TEXT("seconds"));
 		if (Party.bQueued && Party.QueueMode == New.QueueMode)
 		{
@@ -452,7 +467,37 @@ void USquadLobbySubsystem::JoinQueue(const FString& Mode)
 	TSharedRef<FJsonObject> M = MakeShared<FJsonObject>();
 	M->SetStringField(TEXT("t"), TEXT("queue.join"));
 	M->SetStringField(TEXT("mode"), Mode);
+	M->SetStringField(TEXT("map"), SelectedMap);
 	Send(M);
+}
+
+void USquadLobbySubsystem::SetSelectedMap(const FString& MapPath)
+{
+	const FString New = MapPool.Contains(MapPath) ? MapPath : FString();
+	if (New != SelectedMap)
+	{
+		SelectedMap = New;
+		Changed();
+	}
+}
+
+FString USquadLobbySubsystem::MapDisplayName(const FString& MapPath)
+{
+	if (MapPath.IsEmpty())
+	{
+		return TEXT("Any map");
+	}
+	FString Short = FPackageName::GetShortName(MapPath);
+	FString Out;
+	for (int32 i = 0; i < Short.Len(); ++i)
+	{
+		if (i > 0 && FChar::IsUpper(Short[i]) && !FChar::IsUpper(Short[i - 1]))
+		{
+			Out.AppendChar(TEXT(' '));
+		}
+		Out.AppendChar(Short[i]);
+	}
+	return Out;
 }
 
 void USquadLobbySubsystem::LeaveQueue()
@@ -497,7 +542,29 @@ void USquadLobbySubsystem::RunCommand(const FString& Command)
 			}
 		}
 	}
-	else if (Verb == TEXT("queue")) { JoinQueue(Arg.IsEmpty() ? TEXT("opens") : Arg.ToLower()); }
+	else if (Verb == TEXT("queue"))
+	{
+		// queue [opens|ranked] [map name, e.g. SmallHouse or "Small House"; any]
+		const FString ModeArg = Arg;
+		FString MapArg;
+		for (int32 i = 2; i < Words.Num(); ++i)
+		{
+			MapArg += Words[i];
+		}
+		if (!MapArg.IsEmpty())
+		{
+			FString Found;
+			for (const FString& Path : MapPool)
+			{
+				if (FPackageName::GetShortName(Path).Equals(MapArg.Replace(TEXT(" "), TEXT("")), ESearchCase::IgnoreCase))
+				{
+					Found = Path;
+				}
+			}
+			SetSelectedMap(Found);
+		}
+		JoinQueue(ModeArg.IsEmpty() ? TEXT("opens") : ModeArg.ToLower());
+	}
 	else if (Verb == TEXT("cancel")) { LeaveQueue(); }
 	else if (Verb == TEXT("wait")) { /* LobbyAuto pacing only. */ }
 	else

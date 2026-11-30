@@ -6,7 +6,8 @@
   ./Scripts/Playtest/CloudServer.ps1                  # status: VM, build, players, recent server events
   ./Scripts/Playtest/CloudServer.ps1 -Start           # start the VM before a session (the server is up ~2-3 min later)
   ./Scripts/Playtest/CloudServer.ps1 -Stop            # stop the VM after a session (stops the running cost)
-  ./Scripts/Playtest/CloudServer.ps1 -Log             # the server log's last lines
+  ./Scripts/Playtest/CloudServer.ps1 -Log             # the server log's last lines (-Agent / -Lobby: the VM agent's / lobby's log)
+  ./Scripts/Playtest/CloudServer.ps1 -IdleStop 60     # minutes with nobody on the server or in the lobby before the VM stops itself
   ./Scripts/Playtest/CloudServer.ps1 -Players 4 -SquadsPerTeam 2   # change settings (restarts the server, ending a match)
   ./Scripts/Playtest/CloudServer.ps1 -NoBots / -Bots
 #>
@@ -14,6 +15,8 @@ param(
     [switch]$Start,
     [switch]$Stop,
     [switch]$Log,
+    [switch]$Agent,            # with -Log: the VM agent's log instead of the server's
+    [switch]$Lobby,            # with -Log: the lobby service's log
     [int]$Players = 0,
     [int]$SquadsPerTeam = 0,
     [switch]$NoBots,
@@ -66,8 +69,9 @@ if ($Players -gt 0 -or $SquadsPerTeam -gt 0 -or $NoBots -or $Bots -or $IdleStop 
 }
 
 if ($Log) {
-    $Text = Read-BucketText (Join-BucketPath $Cfg.serverBucket "status/server.log")
-    if (-not $Text) { "No server log yet."; return }
+    $Name = if ($Agent) { "agent" } elseif ($Lobby) { "lobby" } else { "server" }
+    $Text = Read-BucketText (Join-BucketPath $Cfg.serverBucket "status/$Name.log")
+    if (-not $Text) { "No $Name log yet."; return }
     ($Text -split "`r?`n") | Select-Object -Last 60
     return
 }
@@ -86,6 +90,10 @@ $St = $StatusText | ConvertFrom-Json
 $Age = [math]::Round(((Get-Date).ToUniversalTime() - [datetime]::Parse($St.time).ToUniversalTime()).TotalSeconds)
 "Agent report: $Age s ago$(if ($Age -gt 120) { '  (stale: the VM may be stopped or still booting)' })"
 "Server: $(if ($St.running) { 'running' } else { 'NOT running' }), build $($St.build), $($St.players) player(s) connected"
+if ($St.settings -and $St.settings.lobby) {
+    $LobbyPlayers = if ($St.PSObject.Properties["lobbyPlayers"] -and $St.lobbyPlayers -ge 0) { "$($St.lobbyPlayers) signed in" } else { "not answering" }
+    "Lobby: $(if ($St.lobbyRunning) { 'running' } else { 'NOT running' }) on TCP $($St.settings.lobby.port), $LobbyPlayers (Opens from $($St.settings.lobby.opensMinPerSide) a side after $($St.settings.lobby.opensFillSeconds) s)"
+}
 if ($St.settings) { "Settings: starts at $($St.settings.players) player(s), $($St.settings.squadsPerTeam) squad(s) per team, bots $(if ($St.settings.noBots) {'off'} else {'on'})" }
 if ($LatestText) {
     $Latest = $LatestText | ConvertFrom-Json

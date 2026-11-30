@@ -17,7 +17,7 @@ Signing in again with the same name replaces the older connection.
 | `party.respond` | `invite`, `accept` (bool) | Accepting leaves your current party. |
 | `party.leave` | | Leader leaving disbands the party. |
 | `party.kick` | `player` (id) | Leader only. |
-| `queue.join` | `mode`: `opens` / `ranked` | Leader only. `regiment` is refused until M3. |
+| `queue.join` | `mode`: `opens` / `ranked`, `map`: a map path from `welcome.maps`, or `""` / `any` | Leader only. `regiment` is refused until M3. Parties are matched only with parties asking for the same map or any map (GDD §3.4.1). |
 | `queue.leave` | | Leader only. |
 | `ping` | | Answered with `pong`. |
 
@@ -25,9 +25,9 @@ Signing in again with the same name replaces the older connection.
 
 | `t` | Fields |
 | --- | --- |
-| `welcome` | `you`: player |
+| `welcome` | `you`: player, `maps`: the map pool (map paths, from `Lobby:Maps`) |
 | `refused` | `reason` (bad name or build; the socket then closes) |
-| `party` | `id`, `leader` (player id), `max`, `members`: [player], `queue`: null or `{mode, seconds, state}` with state `searching` / `waiting_server` / `found` |
+| `party` | `id`, `leader` (player id), `max`, `members`: [player], `queue`: null or `{mode, map, seconds, state}` (`map` `""` = any) with state `searching` / `waiting_server` / `found` |
 | `invite` | `invite` (id), `from` (name), `size`, `seconds` (until it lapses) |
 | `invite.gone` | `invite` |
 | `match` | `match`, `mode`, `map`, `address` (`host:port`), `ticket`, `team` (0/1). Connect with `open <address>?Ticket=<ticket>` |

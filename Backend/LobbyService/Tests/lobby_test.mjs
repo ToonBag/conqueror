@@ -55,7 +55,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   const [alpha, bravo, charlie] = [new Client("Alpha"), new Client("Bravo"), new Client("Charlie")];
   for (const c of [alpha, bravo, charlie]) await c.open();
-  await alpha.wait((m) => m.t === "welcome");
+  const welcome = await alpha.wait((m) => m.t === "welcome");
   await alpha.wait((m) => m.t === "party");
   check(alpha.party?.members.length === 1 && alpha.party.leader === alpha.party.members[0].id, "everyone starts leading a party of one");
 
@@ -146,6 +146,33 @@ async function main() {
   const hb2 = await (await post("/servers/heartbeat", { server: reg.server })).json();
   // Charlie alone + Alpha (now solo, queue cancelled) => Charlie keeps searching; the server may be idle.
   check(hb2.assignment === null || hb2.assignment.players.every((p) => p.name !== "Bravo"), "the server's old assignment is gone");
+
+  // Map preferences (§3.4.1): different asked-for maps never meet; "any" joins either.
+  check(Array.isArray(welcome.maps) && welcome.maps.includes("/Game/Maps/Farmstead"), "welcome lists the map pool");
+  check(new Set(welcome.maps).size === welcome.maps.length, "the map pool has no duplicates");
+  if (charlie.party.queue) {
+    charlie.send({ t: "queue.leave" });
+    await charlie.wait((m) => m.t === "party" && m.queue === null, 3000, "Charlie out of the queue");
+  }
+  charlie.send({ t: "queue.join", mode: "opens", map: "/Game/Maps/Nowhere" });
+  check(/Unknown map/.test((await charlie.wait((m) => m.t === "notice" && m.level === "error")).text), "an unknown map is refused");
+  charlie.send({ t: "queue.join", mode: "opens", map: "/Game/Maps/Farmstead" });
+  await charlie.wait((m) => m.t === "party" && m.queue?.map === "/Game/Maps/Farmstead", 3000, "Charlie queued for Farmstead");
+  bravo.send({ t: "queue.join", mode: "opens", map: "/Game/Maps/SmallHouse" });
+  await bravo.wait((m) => m.t === "party" && m.queue?.map === "/Game/Maps/SmallHouse", 3000, "Bravo queued for Small House");
+  await sleep(3500);
+  check(charlie.party.queue?.state === "searching" && bravo.party.queue?.state === "searching", "parties asking for different maps are not matched");
+  alpha.clear(); // drop the "found" party update left over from the called-off match
+  alpha.send({ t: "queue.join", mode: "opens", map: "any" });
+  await alpha.wait((m) => m.t === "party" && m.queue?.state === "found", 6000, "Alpha found");
+  const hb3 = await (await post("/servers/heartbeat", { server: reg.server })).json();
+  const names3 = hb3.assignment?.players.map((p) => p.name).sort().join(",");
+  check(hb3.assignment?.map === "/Game/Maps/Farmstead" && names3 === "Alpha,Charlie", "an any-map party joins the longest-waiting party's map");
+  check(bravo.party.queue?.state === "searching", "the Small House party keeps searching");
+  await post("/servers/ready", { server: reg.server, match: hb3.assignment.match });
+  check((await alpha.wait((m) => m.t === "match", 3000, "map match")).map === "/Game/Maps/Farmstead", "players are told the map");
+  check((await post("/servers/finished", { server: reg.server, match: hb3.assignment.match })).ok, "map match finished");
+  bravo.send({ t: "queue.leave" });
 
   const bad = await fetch(`${base}/servers/heartbeat`, { method: "POST", headers: { "Content-Type": "application/json", "X-Server-Key": "nope" }, body: "{}" });
   check(bad.status === 403, "server endpoints need the server key");

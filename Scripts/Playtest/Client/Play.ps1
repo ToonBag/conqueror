@@ -3,7 +3,9 @@
 
   1. If the host publishes builds online (Playtest.json has an updateUrl), checks for a newer build and, if
      there is one, downloads it and replaces this folder's files (your settings and logs in Unreal\Saved stay).
-  2. Starts the game connected to the host's server, sending this build's ID so the server can check it.
+  2. Starts the game. With a lobby (lobbyPort, the cloud server): on the main menu, signed in to the host's lobby,
+     where you party up and queue. Without one (home hosting): connected straight to the host's server. Either
+     way it sends this build's ID so the lobby / server can check it.
 #>
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -59,10 +61,16 @@ if ($Cfg.updateUrl) {
         Write-Host "Updated to $($Cfg.build)." -ForegroundColor Green
     }
     if ($latest -and $latest.host) { $Cfg.host = $latest.host }
+    if ($latest -and $latest.PSObject.Properties["lobbyPort"]) { $Cfg | Add-Member -NotePropertyName lobbyPort -NotePropertyValue $latest.lobbyPort -Force }
 }
 
 $HostAddress = $Cfg.host
 if (-not $HostAddress) { $HostAddress = Read-Host "Host address (from the host, e.g. 34.89.10.20)" }
 if (-not $HostAddress) { exit 1 }
-Write-Host "Starting build $($Cfg.build), joining ${HostAddress}:$($Cfg.port)..."
-Start-Process (Join-Path $GameDir "Unreal.exe") -ArgumentList "${HostAddress}:$($Cfg.port)?Build=$($Cfg.build)", "-windowed", "-ResX=1600", "-ResY=900", "-log"
+if ($Cfg.PSObject.Properties["lobbyPort"] -and $Cfg.lobbyPort) {
+    Write-Host "Starting build $($Cfg.build) on the main menu (lobby ${HostAddress}:$($Cfg.lobbyPort))..."
+    Start-Process (Join-Path $GameDir "Unreal.exe") -ArgumentList "-Lobby=ws://${HostAddress}:$($Cfg.lobbyPort)", "-BuildId=$($Cfg.build)", "-windowed", "-ResX=1600", "-ResY=900", "-log"
+} else {
+    Write-Host "Starting build $($Cfg.build), joining ${HostAddress}:$($Cfg.port)..."
+    Start-Process (Join-Path $GameDir "Unreal.exe") -ArgumentList "${HostAddress}:$($Cfg.port)?Build=$($Cfg.build)", "-windowed", "-ResX=1600", "-ResY=900", "-log"
+}

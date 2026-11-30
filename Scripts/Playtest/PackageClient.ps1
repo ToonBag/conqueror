@@ -18,6 +18,7 @@
 param(
     [string]$HostAddress = "",
     [int]$Port = 17777,
+    [int]$LobbyPort = 0,       # cloud: the lobby service's port on HostAddress; Join.bat then starts on the main menu
     [string]$BuildId = "",     # default: <date>-<time>-<commit>[-dirty]
     [string]$UpdateUrl = "",   # cloud: URL of latest.json; Join.bat then updates the game itself before joining
     [string]$EngineRoot = "C:\Program Files\Epic Games\UE_5.8"
@@ -51,7 +52,7 @@ if (-not (Test-Path (Join-Path $GameDir "Unreal.exe"))) { throw "Packaged Unreal
 # Playtest.json, updates the game if the host has published a newer build, then joins with ?Build=<id>.
 Set-Content -Path (Join-Path $GameDir "Join.bat") -Value "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Play.ps1`"" -Encoding ASCII
 Copy-Item (Join-Path $PSScriptRoot "Client\Play.ps1") $GameDir -Force
-$PlaytestCfg = [ordered]@{ build = $BuildId; host = $HostAddress; port = $Port; updateUrl = $UpdateUrl }
+$PlaytestCfg = [ordered]@{ build = $BuildId; host = $HostAddress; port = $Port; lobbyPort = $LobbyPort; updateUrl = $UpdateUrl }
 Set-Content -Path (Join-Path $GameDir "Playtest.json") -Value ($PlaytestCfg | ConvertTo-Json) -Encoding ASCII
 
 $Readme = @"

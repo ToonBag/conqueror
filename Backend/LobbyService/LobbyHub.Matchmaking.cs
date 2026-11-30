@@ -8,8 +8,10 @@ public sealed partial class LobbyHub
 {
     // ---------------------------------------------------------------- Queue
 
-    void JoinQueue(Player p, string mode)
+    void JoinQueue(Player p, string mode, string map)
     {
+        if (map is "any" or "Any") map = "";
+        Require(map.Length == 0 || _opt.Maps.Contains(map), $"Unknown map '{map}'.");
         var party = PartyOf(p);
         Require(party.LeaderId == p.Id, "Only the party leader can start the search.");
         Require(party.Queue == null, "Your party is already searching.");
@@ -24,8 +26,8 @@ public sealed partial class LobbyHub
         {
             Require(party.Members.Count <= _opt.OpensMaxPerSide, $"Opens parties hold up to {_opt.OpensMaxPerSide} players.");
         }
-        party.Queue = new QueueEntry { Mode = mode, Since = DateTime.UtcNow };
-        log.LogInformation("{Name}'s party ({Count}) queues for {Mode}", p.Name, party.Members.Count, mode);
+        party.Queue = new QueueEntry { Mode = mode, Map = map, Since = DateTime.UtcNow };
+        log.LogInformation("{Name}'s party ({Count}) queues for {Mode} on {Map}", p.Name, party.Members.Count, mode, map.Length == 0 ? "any map" : map);
         SendParty(party);
     }
 
@@ -110,8 +112,7 @@ public sealed partial class LobbyHub
         {
             var queued = _parties.Values.Where(p => p.Queue is { MatchId: null } q && q.Mode == mode).OrderBy(p => p.Queue!.Since).ToList();
             if (queued.Count == 0) return;
-            var formed = mode == Modes.Ranked ? FormRanked(queued, now) : FormOpens(queued, now);
-            if (formed is not var (sideA, sideB))
+            if (FormWithMaps(mode, queued, now) is not var (sideA, sideB, map))
             {
                 SetWaitingForServer(queued, false);
                 return;
@@ -122,8 +123,34 @@ public sealed partial class LobbyHub
                 SetWaitingForServer(sideA.Concat(sideB), true);
                 return;
             }
-            Assign(server, mode, sideA, sideB, now);
+            Assign(server, mode, sideA, sideB, map, now);
         }
+    }
+
+    /// <summary>
+    /// Map preferences (GDD §3.4.1): parties that asked for a map are matched only with parties that asked for the same
+    /// map or for any map. Each asked-for map is tried in the order its longest-waiting party joined, then the parties
+    /// that take any map on their own (a random map from the pool).
+    /// </summary>
+    (List<Party>, List<Party>, string)? FormWithMaps(string mode, List<Party> queued, DateTime now)
+    {
+        var asked = queued.Where(p => p.Queue!.Map.Length > 0).Select(p => p.Queue!.Map).Distinct().ToList();
+        foreach (var map in asked)
+        {
+            var candidates = queued.Where(p => p.Queue!.Map.Length == 0 || p.Queue.Map == map).ToList();
+            var formed = mode == Modes.Ranked ? FormRanked(candidates, now) : FormOpens(candidates, now);
+            if (formed is var (a, b)) return (a, b, map);
+        }
+        var anyMap = queued.Where(p => p.Queue!.Map.Length == 0).ToList();
+        if (anyMap.Count > 0)
+        {
+            var formed = mode == Modes.Ranked ? FormRanked(anyMap, now) : FormOpens(anyMap, now);
+            if (formed is var (a, b))
+            {
+                return (a, b, _opt.Maps.Length > 0 ? _opt.Maps[Random.Shared.Next(_opt.Maps.Length)] : "/Game/Maps/Farmstead");
+            }
+        }
+        return null;
     }
 
     void SetWaitingForServer(IEnumerable<Party> parties, bool waiting)
@@ -187,9 +214,8 @@ public sealed partial class LobbyHub
         return (a, b);
     }
 
-    void Assign(GameServer server, string mode, List<Party> sideA, List<Party> sideB, DateTime now)
+    void Assign(GameServer server, string mode, List<Party> sideA, List<Party> sideB, string map, DateTime now)
     {
-        var map = _opt.Maps.Length > 0 ? _opt.Maps[Random.Shared.Next(_opt.Maps.Length)] : "/Game/Maps/Farmstead";
         var a = new Assignment { MatchId = NewId(8), Mode = mode, Map = map, Created = now };
         for (var team = 0; team < 2; team++)
         {

@@ -105,7 +105,7 @@ public sealed partial class LobbyHub(IOptions<LobbyOptions> options, ProfileStor
             CreateSoloParty(player);
         }
         log.LogInformation("{Name} signed in ({Count} online)", player.Name, _players.Count);
-        conn.Send(Msg("welcome", new() { ["you"] = PlayerJson(player) }));
+        conn.Send(Msg("welcome", new() { ["you"] = PlayerJson(player), ["maps"] = new JsonArray(_opt.Maps.Select(m => (JsonNode)m).ToArray()) }));
         SendParty(_parties[player.PartyId]);
         foreach (var inv in _invites.Values.Where(i => i.ToId == player.Id))
         {
@@ -140,7 +140,7 @@ public sealed partial class LobbyHub(IOptions<LobbyOptions> options, ProfileStor
                 case "party.respond": RespondToInvite(p, (string?)msg["invite"] ?? "", (bool?)msg["accept"] ?? false); break;
                 case "party.leave": LeaveToSolo(p); break;
                 case "party.kick": Kick(p, (string?)msg["player"] ?? ""); break;
-                case "queue.join": JoinQueue(p, (string?)msg["mode"] ?? ""); break;
+                case "queue.join": JoinQueue(p, (string?)msg["mode"] ?? "", (string?)msg["map"] ?? ""); break;
                 case "queue.leave": LeaveQueue(p); break;
                 case "ping": p.Conn.Send(Msg("pong")); break;
                 default: p.Conn.Send(Error($"Unknown message '{type}'.")); break;
@@ -324,6 +324,7 @@ public sealed partial class LobbyHub(IOptions<LobbyOptions> options, ProfileStor
         JsonNode? queue = party.Queue == null ? null : new JsonObject
         {
             ["mode"] = party.Queue.Mode,
+            ["map"] = party.Queue.Map,
             ["seconds"] = (int)(DateTime.UtcNow - party.Queue.Since).TotalSeconds,
             ["state"] = QueueState(party.Queue),
         };

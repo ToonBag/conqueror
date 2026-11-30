@@ -89,6 +89,12 @@ protected:
 	 */
 	virtual void AddCellVisual(const FCoverCellSpec& Cell, const FVector& Location, float ExtendBack = 0.f, float ExtendFront = 0.f);
 
+	/** Rebuilds the cell meshes (GenerateCells + AddCellVisual + AddPieceVisual). OnConstruction calls it after snapping. */
+	void BuildCellVisuals();
+
+	/** True if any instanced set carries CoverVisualTag (the cell meshes exist). */
+	bool HasCoverVisuals() const;
+
 	/** Called once after the per-cell visuals, for pieces drawn as one mesh over all their cells. Default: nothing. */
 	virtual void AddPieceVisual(const TArray<FCoverCellSpec>& Cells) {}
 

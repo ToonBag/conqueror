@@ -25,7 +25,11 @@ public sealed class LobbyOptions
     public int RankedEloWidenPer30s { get; set; } = 50;
     public int ServerReadySeconds { get; set; } = 60;
     public int ServerTimeoutSeconds { get; set; } = 10;
-    public string[] Maps { get; set; } = ["/Game/Maps/Farmstead"];
+    /// <summary>
+    /// The map pool (appsettings.json). Empty by default: configuration binding appends to an array's initial
+    /// items, so a default here was listed twice. With no maps configured, matches use Farmstead.
+    /// </summary>
+    public string[] Maps { get; set; } = [];
 }
 
 /// <summary>Player rank from ELO (GDD §12.1).</summary>
@@ -70,6 +74,8 @@ public sealed class Player(Profile profile, ClientConnection conn)
 public sealed class QueueEntry
 {
     public required string Mode { get; init; }
+    /// <summary>The map the party asked for (a path from LobbyOptions.Maps), or "" for any map.</summary>
+    public string Map { get; init; } = "";
     public DateTime Since { get; init; }
     /// <summary>Formed into a match that a server is loading.</summary>
     public string? MatchId { get; set; }

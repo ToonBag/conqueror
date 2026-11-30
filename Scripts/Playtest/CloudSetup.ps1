@@ -22,7 +22,8 @@ param(
     [int]$DiskGB = 64,                         # Windows ~25 GB + engine ~15 GB + project; the image needs 50+
     [switch]$StaticIp,                         # reserve a fixed IP (~$7/month even while stopped); default: a new one per start
     [string]$Name = "squad-playtest",
-    [int]$Port = 17777
+    [int]$Port = 17777,
+    [int]$LobbyPort = 7350                     # the lobby service (TCP) the main menu connects to
 )
 
 . (Join-Path $PSScriptRoot "CloudCommon.ps1")
@@ -99,6 +100,13 @@ if (-not (Test-Exists compute firewall-rules describe $RuleName)) {
         --target-tags=$Name --source-ranges=0.0.0.0/0 --quiet | Out-Null
 }
 
+$LobbyRule = "$Name-tcp-$LobbyPort"
+if (-not (Test-Exists compute firewall-rules describe $LobbyRule)) {
+    "Opening TCP $LobbyPort (lobby service) to the VM..."
+    Invoke-Gcloud compute firewall-rules create $LobbyRule --direction=INGRESS --allow=tcp:$LobbyPort `
+        --target-tags=$Name --source-ranges=0.0.0.0/0 --quiet | Out-Null
+}
+
 # The VM's service account reads the server's files and writes its status.
 $ServiceAccount = (Invoke-Gcloud compute project-info describe --format="value(defaultServiceAccount)").Trim()
 Invoke-Gcloud storage buckets add-iam-policy-binding $ServerBucket --member="serviceAccount:$ServiceAccount" `
@@ -119,7 +127,7 @@ if (-not (Test-Exists compute instances describe $Name --zone=$Zone)) {
 }
 
 $Config = [ordered]@{
-    project = $ProjectId; region = $Region; zone = $Zone; vm = $Name; ip = $Ip; port = $Port; staticIp = [bool]$StaticIp
+    project = $ProjectId; region = $Region; zone = $Zone; vm = $Name; ip = $Ip; port = $Port; lobbyPort = $LobbyPort; staticIp = [bool]$StaticIp
     serverBucket = $ServerBucket; clientBucket = $ClientBucket
     clientBaseUrl = "https://storage.googleapis.com/$ProjectId-squad-client"
 }

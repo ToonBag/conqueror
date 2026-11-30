@@ -66,7 +66,25 @@ void ACoverActor::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 
 	SnapToGrid(AGridManager::Find(this));
+	BuildCellVisuals();
+}
 
+bool ACoverActor::HasCoverVisuals() const
+{
+	TInlineComponentArray<UInstancedStaticMeshComponent*> Sets;
+	GetComponents(Sets);
+	for (const UInstancedStaticMeshComponent* Set : Sets)
+	{
+		if (Set->ComponentHasTag(CoverVisualTag))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void ACoverActor::BuildCellVisuals()
+{
 	// The editor has already destroyed the sets the last construction made; start afresh.
 	MeshSets.Reset();
 	for (UInstancedStaticMeshComponent* Set : { HayShapes.Get(), StoneShapes.Get(), WallShapes.Get(), WoodShapes.Get(), FoliageShapes.Get() })
@@ -145,6 +163,14 @@ TArray<FIntPoint> ACoverActor::GetOccupiedCells() const
 void ACoverActor::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
+
+	// A cooked game loads the level without the cell meshes OnConstruction made in the editor (they are
+	// construction-script components, which cooking leaves out and a cooked game never rebuilds), so the
+	// packaged client showed no walls. Build them now. Uncooked games and PIE already have them.
+	if (const UWorld* GameWorld = GetWorld(); GameWorld && GameWorld->IsGameWorld() && !HasCoverVisuals())
+	{
+		BuildCellVisuals();
+	}
 
 	// Re-assert collision on the cell meshes: actors saved with older settings keep them otherwise.
 	TInlineComponentArray<UInstancedStaticMeshComponent*> Sets;

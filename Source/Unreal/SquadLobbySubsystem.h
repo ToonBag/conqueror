@@ -31,6 +31,8 @@ struct FLobbyParty
 	FString QueueMode;
 	/** "searching", "waiting_server" or "found". */
 	FString QueueState;
+	/** The map the search asked for (a map path), or empty for any map. */
+	FString QueueMap;
 	/** FPlatformTime::Seconds() when the search started. */
 	double QueueStart = 0.0;
 };
@@ -108,11 +110,20 @@ public:
 	/** Adds a local notice (e.g. why joining a server failed). */
 	void AddNotice(const FString& Text, const FString& Level = TEXT("info"));
 
+	// ---- Map choice (GDD §3.4.1): the leader's pick for the next search; empty = any map.
+	/** The service's map pool (map paths), sent on sign-in. */
+	const TArray<FString>& GetMapPool() const { return MapPool; }
+	const FString& GetSelectedMap() const { return SelectedMap; }
+	void SetSelectedMap(const FString& MapPath);
+	/** "Any map" for an empty path, else the map's name with spaces ("/Game/Maps/SmallHouse" -> "Small House"). */
+	static FString MapDisplayName(const FString& MapPath);
+
 	// ---- Actions (sent to the service; it answers with new state or an error notice).
 	void InviteToParty(const FString& Name);
 	void RespondToInvite(const FString& InviteId, bool bAccept);
 	void LeaveParty();
 	void KickFromParty(const FString& PlayerId);
+	/** Searches for Mode on the selected map (GetSelectedMap). */
 	void JoinQueue(const FString& Mode);
 	void LeaveQueue();
 
@@ -144,6 +155,8 @@ private:
 
 	FLobbyPlayer Me;
 	FLobbyParty Party;
+	TArray<FString> MapPool;
+	FString SelectedMap;
 	TArray<FLobbyInvite> Invites;
 	TArray<FLobbyNotice> Notices;
 	int32 Revision = 0;
