@@ -929,15 +929,15 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Soldier")
 	TObjectPtr<UStaticMeshComponent> SelectionRing;
 
-	/** Squad number (1-4) floating above the soldier's head. */
+	/** Unused and always hidden (GDD §13: no numbers on soldiers in the world); kept so saved levels load cleanly. */
 	UPROPERTY(VisibleAnywhere, Category = "Soldier")
 	TObjectPtr<UTextRenderComponent> NumberLabel;
 
-	/** Status line above the number: stance, stunned, injured, reloading, ammo. */
+	/** Status line above the head: the owner's rank and name (soldiers you don't command), stance, stunned, injured, reloading. */
 	UPROPERTY(VisibleAnywhere, Category = "Soldier")
 	TObjectPtr<UTextRenderComponent> StatusLabel;
 
-	/** "HOLD" tag (and a red squad number) between the number and the status line, shown to the soldier's own team only (GDD §5.3). */
+	/** "HOLD" tag under the status line, shown to the soldier's own team only (GDD §5.3). */
 	UPROPERTY(VisibleAnywhere, Category = "Soldier")
 	TObjectPtr<UTextRenderComponent> HoldFireLabel;
 
@@ -945,7 +945,7 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Soldier|Move Marker")
 	TObjectPtr<UStaticMeshComponent> MoveMarker;
 
-	/** Squad number drawn on the destination cell. */
+	/** Unused and always hidden (the destination cell carries no number); kept so saved levels load cleanly. */
 	UPROPERTY(VisibleAnywhere, Category = "Soldier|Move Marker")
 	TObjectPtr<UTextRenderComponent> MoveMarkerLabel;
 
@@ -1134,9 +1134,11 @@ private:
 	bool bAutoTarget = false;
 	/** GDD §5.3: no automatic target acquisition while set. */
 	bool bHoldFire = false;
-	/** Height of the number label for the current posture (the status line sits above it). */
+	/** Height just above the head for the current posture, where the label stack starts. */
 	float LabelBaseHeight = 0.f;
-	/** Status line height above the number while the hold-fire tag sits between them. */
+	/** The move marker is up (blinking) until the soldier arrives or the order is cancelled. */
+	bool bMoveMarkerShown = false;
+	/** Status line height above the label base while the hold-fire tag sits under it. */
 	static constexpr float HoldFireStatusOffset = 66.f;
 	float AutoTargetScanRemaining = 0.f;
 	static constexpr float AutoTargetScanInterval = 0.25f;

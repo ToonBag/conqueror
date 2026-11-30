@@ -306,10 +306,13 @@ ASoldier::ASoldier()
 	SelectionRing->SetVisibility(false);
 	SetupDecorPart(SelectionRing);
 
+	// GDD §13: soldiers carry no number in the world, only their owner's rank and name (on the status line). The
+	// number labels are kept, hidden and empty, so levels saved with them still load cleanly.
 	NumberLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("NumberLabel"));
 	NumberLabel->SetupAttachment(RootComponent);
 	NumberLabel->SetUsingAbsoluteRotation(true);
 	SetupLabel(NumberLabel, 60.f);
+	NumberLabel->SetVisibility(false);
 
 	StatusLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("StatusLabel"));
 	StatusLabel->SetupAttachment(RootComponent);
@@ -344,7 +347,7 @@ ASoldier::ASoldier()
 	MoveMarkerLabel->SetUsingAbsoluteRotation(true);
 	MoveMarkerLabel->SetUsingAbsoluteScale(true);
 	SetupLabel(MoveMarkerLabel, 70.f);
-	MoveMarkerLabel->SetVisibility(false);
+	MoveMarkerLabel->SetVisibility(false); // Never shown: see NumberLabel.
 
 	Tracer = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Tracer"));
 	Tracer->SetupAttachment(RootComponent);
@@ -423,14 +426,6 @@ void ASoldier::OnConstruction(const FTransform& Transform)
 	SetPartColor(SelectionRing, this, FLinearColor(0.1f, 1.f, 0.2f));
 	SetPartColor(MoveMarker, this, MoveMarkerColor);
 	SetPartColor(Tracer, this, FLinearColor(1.f, 0.85f, 0.3f));
-
-	if (HasLabels())
-	{
-		const FText Number = FText::AsNumber(GetSquadNumber());
-		NumberLabel->SetText(Number);
-		MoveMarkerLabel->SetText(Number);
-		NumberLabel->SetTextRenderColor(Team == ESquadTeam::Allies ? FColor::White : FColor(255, 170, 150));
-	}
 
 	UpdateModel();
 	ApplyPostureVisuals();
@@ -1326,11 +1321,10 @@ void ASoldier::ApplyDeathVisuals()
 {
 	SetSelected(false);
 	MoveMarker->SetVisibility(false);
+	bMoveMarkerShown = false;
 	Tracer->SetVisibility(false);
 	if (HasLabels())
 	{
-		MoveMarkerLabel->SetVisibility(false);
-		NumberLabel->SetVisibility(false);
 		StatusLabel->SetVisibility(false);
 		HoldFireLabel->SetVisibility(false);
 	}
@@ -1609,7 +1603,6 @@ void ASoldier::TickCosmetics(float DeltaSeconds)
 
 	if (!bDead)
 	{
-		FaceCamera(NumberLabel);
 		FaceCamera(StatusLabel);
 		UpdateMoveMarker(DeltaSeconds);
 		UpdateStatusLabel();
@@ -3505,13 +3498,13 @@ void ASoldier::ApplyPostureVisuals()
 	FVector Location = FVector::ZeroVector;
 	FRotator Rotation = FRotator::ZeroRotator;
 	FVector Scale = FVector::OneVector;
-	float LabelHeight = BeanHeight + 30.f;
+	float LabelHeight = BeanHeight;
 
 	if (bDead)
 	{
 		Rotation = FRotator(90.f, 0.f, 0.f);              // Up axis now points backwards.
 		Location = FVector(BeanHeight * 0.5f, 0.f, BeanRadius);
-		LabelHeight = BeanRadius * 2.f + 40.f;
+		LabelHeight = BeanRadius * 2.f + 10.f;
 	}
 	else
 	{
@@ -3519,12 +3512,12 @@ void ASoldier::ApplyPostureVisuals()
 		{
 		case ESoldierStance::Crouched:
 			Scale = FVector(1.f, 1.f, CrouchHeightScale);
-			LabelHeight = BeanHeight * CrouchHeightScale + 30.f;
+			LabelHeight = BeanHeight * CrouchHeightScale;
 			break;
 		case ESoldierStance::Prone:
 			Rotation = FRotator(-90.f, 0.f, 0.f);         // Up axis now points forwards.
 			Location = FVector(-BeanHeight * 0.5f, 0.f, BeanRadius);
-			LabelHeight = BeanRadius * 2.f + 40.f;
+			LabelHeight = BeanRadius * 2.f + 10.f;
 			break;
 		default:
 			break;
@@ -3546,7 +3539,6 @@ void ASoldier::ApplyPostureVisuals()
 	{
 		return;
 	}
-	NumberLabel->SetRelativeLocation(FVector(0.f, 0.f, LabelHeight));
 	HoldFireLabel->SetRelativeLocation(FVector(0.f, 0.f, LabelHeight + 30.f));
 	StatusLabel->SetRelativeLocation(FVector(0.f, 0.f, LabelHeight + 32.f)); // UpdateHoldFireLabel restacks it while holding.
 }
@@ -3566,8 +3558,6 @@ void ASoldier::UpdateHoldFireLabel()
 		HoldFireLabel->SetVisibility(bShow);
 		HoldFireLabel->SetText(FText::FromString(HoldFireLabelText));
 		HoldFireLabel->SetWorldSize(HoldFireLabelSize);
-		// The squad number turns red too: readable even when labels crowd together.
-		NumberLabel->SetTextRenderColor(bShow ? FColor(235, 10, 0) : (Team == ESquadTeam::Allies ? FColor::White : FColor(255, 170, 150)));
 		if (!bShow)
 		{
 			StatusLabel->SetRelativeLocation(FVector(0.f, 0.f, LabelBaseHeight + 32.f));
@@ -3576,7 +3566,7 @@ void ASoldier::UpdateHoldFireLabel()
 	if (bShow)
 	{
 		FaceCamera(HoldFireLabel);
-		// Stack number -> tag -> status line along the camera's up axis, not world Z: the camera looks steeply down,
+		// Stack tag -> status line along the camera's up axis, not world Z: the camera looks steeply down,
 		// so world-Z gaps shrink on screen and the lines would overlap.
 		const FVector Up = HoldFireLabel->GetUpVector();
 		const FVector Base = GetActorLocation() + FVector(0.f, 0.f, LabelBaseHeight);
@@ -3620,9 +3610,9 @@ void ASoldier::UpdateStatusLabel()
 		Text = TEXT("SHOCKED");
 		Color = FColor(230, 60, 255);
 	}
-	else if (const ASoldier* Dragged = DraggedSoldier.Get())
+	else if (DraggedSoldier.IsValid())
 	{
-		Text = FString::Printf(TEXT("DRAGGING %d"), Dragged->GetSquadNumber());
+		Text = TEXT("DRAGGING");
 		Color = FColor(120, 200, 255);
 	}
 	else if (IsBeingDragged())
@@ -3630,18 +3620,18 @@ void ASoldier::UpdateStatusLabel()
 		Text = TEXT("BEING DRAGGED");
 		Color = FColor(120, 200, 255);
 	}
-	else if (const ASoldier* Patient = MedkitPatient.Get())
+	else if (MedkitPatient.IsValid())
 	{
 		Text = IsApplyingMedkit()
-			? FString::Printf(TEXT("MEDKIT ON %d  %ds"), Patient->GetSquadNumber(), FMath::CeilToInt(MedkitRemaining))
-			: FString::Printf(TEXT("TO MEDIC %d"), Patient->GetSquadNumber());
+			? FString::Printf(TEXT("MEDKIT  %ds"), FMath::CeilToInt(MedkitRemaining))
+			: FString(TEXT("TO CASUALTY"));
 		Color = FColor(110, 230, 120);
 	}
 	else if (const ASoldier* Medic = bInjured ? MedkitTreatedBy.Get() : nullptr)
 	{
 		Text = Medic->IsApplyingMedkit()
 			? FString::Printf(TEXT("BEING TREATED  %ds"), FMath::CeilToInt(Medic->GetMedkitRemaining()))
-			: FString::Printf(TEXT("MEDIC %d COMING"), Medic->GetSquadNumber());
+			: FString(TEXT("MEDIC COMING"));
 		Color = FColor(110, 230, 120);
 	}
 	else if (HasBuildOrder())
@@ -3711,11 +3701,9 @@ void ASoldier::ShowMoveMarker(FIntPoint Cell)
 	const float Scale = Grid->CellSize / 100.f * 0.9f; // Plane mesh is 100x100 cm.
 	MoveMarker->SetWorldLocationAndRotation(CellCenter + FVector(0.f, 0.f, 2.f), FRotator::ZeroRotator);
 	MoveMarker->SetWorldScale3D(FVector(Scale, Scale, 1.f));
-	MoveMarkerLabel->SetWorldLocation(CellCenter + FVector(0.f, 0.f, 40.f));
-	MoveMarkerLabel->SetVisibility(true);
 	MoveMarker->SetVisibility(true);
+	bMoveMarkerShown = true;
 	MoveMarkerTime = 0.f;
-	FaceCamera(MoveMarkerLabel);
 }
 
 void ASoldier::GetRemainingRoute(TArray<FVector>& OutPoints) const
@@ -3739,7 +3727,7 @@ void ASoldier::GetRemainingRoute(TArray<FVector>& OutPoints) const
 
 void ASoldier::UpdateMoveMarker(float DeltaSeconds)
 {
-	if (!HasLabels() || !MoveMarkerLabel->IsVisible())
+	if (!bMoveMarkerShown)
 	{
 		return;
 	}
@@ -3747,13 +3735,12 @@ void ASoldier::UpdateMoveMarker(float DeltaSeconds)
 	{
 		// Arrived, or the order was cancelled.
 		MoveMarker->SetVisibility(false);
-		MoveMarkerLabel->SetVisibility(false);
+		bMoveMarkerShown = false;
 		return;
 	}
-	// The square blinks on/off; the number stays up so the order is always readable.
+	// The square blinks on/off until the soldier arrives.
 	MoveMarkerTime += DeltaSeconds;
 	MoveMarker->SetVisibility(FMath::Frac(MoveMarkerTime * MoveMarkerFlashRate) < 0.5f);
-	FaceCamera(MoveMarkerLabel);
 }
 
 void ASoldier::FaceCamera(UTextRenderComponent* Label) const

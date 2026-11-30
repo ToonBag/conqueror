@@ -292,19 +292,6 @@ void ASquadHUD::DrawMapBase(ASquadPlayerController& PC, const AGridManager& Grid
 	}
 	DrawTris(ConeTris);
 	DrawTris(OwnTris);
-
-	if (Detail > 1.4f)
-	{
-		// Big map: each living soldier's number beside its dot.
-		for (const ASoldier* Soldier : Own)
-		{
-			if (!Soldier->IsDead())
-			{
-				const FVector2D P = Xf.ToScreen(Soldier->GetActorLocation());
-				DrawText(FString::FromInt(Soldier->GetSquadNumber()), FLinearColor::White, P.X + (OwnRadius + 2.f) * DS, P.Y - (OwnRadius + 8.f) * DS, Font, 0.8f * S);
-			}
-		}
-	}
 }
 
 void ASquadHUD::DrawMinimap(ASquadPlayerController& PC)
