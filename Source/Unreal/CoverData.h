@@ -110,6 +110,16 @@ public:
 	float WindowTopHeight = 200.f;
 
 	/**
+	 * GDD §9.3: a soldier right behind a window (on the cell orthogonally inside it, standing still, its sight height
+	 * between sill and top) looks out of it as if from the open cell just outside, over everything outside within
+	 * this angle (degrees) of straight out, measured from the window cell. Sight stays symmetrical. Without it, sight
+	 * lines from the soldier's own cell centre had to stay inside the window's 1 m cell: only about ±18°.
+	 * 0 = off (old behaviour); 90 = everything beyond the wall's row.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Line of Sight", meta = (ClampMin = "0", ClampMax = "90", Units = "deg"))
+	float WindowViewHalfAngle = 80.f;
+
+	/**
 	 * Trees block sight like a full wall. Off by default (GDD §9.3, v0.70): a soldier leaning on a tree peers round
 	 * it, so nobody can hide behind one; the trunk still gives cover against fire from in front.
 	 */

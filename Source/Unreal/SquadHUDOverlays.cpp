@@ -411,6 +411,19 @@ void ASquadHUD::UpdateVisionFlashes(ASquadPlayerController& PC)
 			From = FMath::Min(From, Lo);
 			To = FMath::Max(To, Hi);
 		}
+		// Right behind a window it looks out over a wide arc (§9.3): widen the cone to the window's view.
+		TArray<FWindowView, TInlineAllocator<4>> Windows;
+		Grid->GetWindowViews(Cell, Soldier->GetSightHeight(), Windows);
+		for (const FWindowView& Window : Windows)
+		{
+			const float TowardYaw = FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(Window.Toward.Y), static_cast<float>(Window.Toward.X)));
+			const float Rel = FMath::FindDeltaAngleDegrees(Yaw, TowardYaw);
+			if (FMath::Abs(Rel) < 90.f) // Only the window it faces.
+			{
+				From = FMath::Min(From, Rel - Data->WindowViewHalfAngle);
+				To = FMath::Max(To, Rel + Data->WindowViewHalfAngle);
+			}
+		}
 		const FVector2D Apex = FVector2D(Grid->CellToWorld(Cell) + Soldier->GetCoverHugOffset());
 		AddVisionFan(*Grid, *Soldier, Apex, Yaw + From, FMath::Min(To - From, 359.f), 0.3f, Soldier->GetSightHeight(), TargetHeight, MaxSight, Now);
 	}

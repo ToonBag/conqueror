@@ -442,6 +442,39 @@ void AGridManager::GetWallPeeks(FIntPoint Cell, float Yaw, TArray<FWallPeek>& Ou
 	}
 }
 
+void AGridManager::GetWindowViews(FIntPoint Cell, float SightHeight, TArray<FWindowView, TInlineAllocator<4>>& OutViews) const
+{
+	OutViews.Reset();
+	const UCoverData* Data = GetCoverData();
+	const float HalfAngle = Data->WindowViewHalfAngle;
+	if (HalfAngle <= 0.f || SightHeight <= Data->WindowSillHeight || SightHeight >= Data->WindowTopHeight)
+	{
+		return; // Prone (below the sill) can't look out of a window.
+	}
+	const float MaxTan = HalfAngle >= 89.99f ? -1.f : FMath::Tan(FMath::DegreesToRadians(HalfAngle));
+	const FIntPoint Sides[4] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+	for (const FIntPoint& Toward : Sides)
+	{
+		const FIntPoint WindowCell = Cell + Toward;
+		const FGridCoverCell* Window = CoverCells.Find(WindowCell);
+		if (!Window || Window->Type != ECoverType::Window || Window->bBlocksLineOfSight)
+		{
+			continue;
+		}
+		// Only a window in a wall running across the way out (the soldier is in front of it, not beside it in the wall's row).
+		if (Window->bRunsAlongX != (Toward.Y != 0))
+		{
+			continue;
+		}
+		const FIntPoint Outside = WindowCell + Toward;
+		FWindowView& View = OutViews.AddDefaulted_GetRef();
+		View.WindowCell = WindowCell;
+		View.ViewCell = IsInBounds(Outside) && !CoverCells.Contains(Outside) ? Outside : WindowCell;
+		View.Toward = Toward;
+		View.MaxTan = MaxTan;
+	}
+}
+
 bool AGridManager::IsGrenadeArcClear(const FVector& Start, const FVector& End, float ArcHeight) const
 {
 	const UCoverData* Data = GetCoverData();

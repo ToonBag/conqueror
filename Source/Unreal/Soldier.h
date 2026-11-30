@@ -818,9 +818,10 @@ public:
 
 	/**
 	 * Cells this soldier's sight lines to/from a soldier on OtherCell can start at: its own sight cell, plus the
-	 * cell beside a wall's end when it leans out past that edge and OtherCell is in the area it looks over.
+	 * cell beside a wall's end when it leans out past that edge and OtherCell is in the area it looks over, and the
+	 * open cell outside a window it is right behind when OtherCell is in the window's view (bThroughWindows, §9.3).
 	 */
-	void GetSightOrigins(FIntPoint OtherCell, TArray<FIntPoint, TInlineAllocator<3>>& OutCells) const;
+	void GetSightOrigins(FIntPoint OtherCell, TArray<FIntPoint, TInlineAllocator<3>>& OutCells, bool bThroughWindows = true) const;
 
 	/** True while standing still beside cover and facing it (GDD §9.2). */
 	UFUNCTION(BlueprintPure, Category = "Soldier|Cover")

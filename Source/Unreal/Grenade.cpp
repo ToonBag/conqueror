@@ -350,7 +350,7 @@ void AGrenade::ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadi
 		{
 			// Leaning out past a wall's edge exposes the soldier from the open cell beside it too (GDD §9.2).
 			TArray<FIntPoint, TInlineAllocator<3>> Origins;
-			Soldier->GetSightOrigins(BlastCell, Origins);
+			Soldier->GetSightOrigins(BlastCell, Origins, /*bThroughWindows*/ false); // Window views are for sight only.
 			const float Height = Soldier->GetSightHeight();
 			const bool bShielded = Origins.Num() > 0 && Algo::AllOf(Origins, [&](FIntPoint Cell)
 			{
