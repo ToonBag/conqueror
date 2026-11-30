@@ -118,9 +118,9 @@ private:
 	// Blast (copied from USoldierData at arming).
 	float KillRadius = 1.f;
 	float KillChance = 0.1f;
-	float CloseStunDuration = 7.f;
+	float StunMaxDuration = 10.f;
 	float StunRadius = 4.f;
-	float StunDuration = 5.f;
+	float StunMinDuration = 3.f;
 
 	float StateTime = 0.f;
 	float SpotCheckRemaining = 0.f;

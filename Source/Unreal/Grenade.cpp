@@ -127,8 +127,8 @@ bool AGrenade::PlanThrow(const AGridManager& Grid, const FVector& From, const FV
 void AGrenade::Launch(const FGrenadeThrow& Throw, const USoldierData& Data)
 {
 	KillChance = Data.GrenadeKillChance;
-	CloseStunDuration = Data.GrenadeCloseStunDuration;
-	StunDuration = Data.GrenadeStunDuration;
+	StunMaxDuration = Data.GrenadeStunMaxDuration;
+	StunMinDuration = Data.GrenadeStunMinDuration;
 
 	NetLaunch.Start = Throw.Start;
 	NetLaunch.BouncePoint = Throw.BouncePoint;
@@ -290,12 +290,18 @@ void AGrenade::Explode()
 	}
 
 	// The thrower (spawned with Owner = thrower) is credited with any kill.
-	ApplyBlast(GetWorld(), Rest, KillRadius, KillChance, CloseStunDuration, StunRadius, StunDuration, Cast<ASoldier>(GetOwner()),
+	ApplyBlast(GetWorld(), Rest, KillRadius, KillChance, StunMaxDuration, StunRadius, StunMinDuration, Cast<ASoldier>(GetOwner()),
 		EKillMethod::Grenade, /*bCoverShields*/ true);
 }
 
-void AGrenade::ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadius, float InKillChance, float InCloseStunDuration,
-	float InStunRadius, float InStunDuration, const ASoldier* Instigator, EKillMethod Method, bool bCoverShields)
+float AGrenade::StunDurationAt(float Metres, float InStunRadius, float InMax, float InMin)
+{
+	const float Alpha = InStunRadius > 0.f ? FMath::Clamp(Metres / InStunRadius, 0.f, 1.f) : 1.f;
+	return FMath::Lerp(InMax, InMin, Alpha);
+}
+
+void AGrenade::ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadius, float InKillChance, float InStunMaxDuration,
+	float InStunRadius, float InStunMinDuration, const ASoldier* Instigator, EKillMethod Method, bool bCoverShields)
 {
 	if (!World)
 	{
@@ -324,8 +330,8 @@ void AGrenade::ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadi
 		}
 	}
 
-	// GDD §7.1: within the kill radius (1 m) - 10% kill, else 7 s stun; within the stun radius (grenade 2.5 m,
-	// C4 4 m) - 5 s stun; beyond - nothing. Friend or foe. A grenade's blast is stopped by cover between it and the
+	// GDD §7.1: within the kill radius (1 m) - 10% kill; anyone else within the stun radius (grenade 2.5 m, C4 4 m)
+	// is stunned for 10 s on the blast point down to 3 s at the edge, linear in distance; beyond - nothing. Friend or foe. A grenade's blast is stopped by cover between it and the
 	// soldier, judged when it goes off: a soldier peering over low cover or through a window is caught unless it
 	// got down prone in time.
 	for (TActorIterator<ASoldier> It(World); It; ++It)
@@ -356,6 +362,7 @@ void AGrenade::ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadi
 			}
 		}
 		const TCHAR* Effect = nullptr;
+		const float StunSeconds = StunDurationAt(Metres, InStunRadius, InStunMaxDuration, InStunMinDuration);
 		if (Metres <= InKillRadius)
 		{
 			if (FMath::FRand() < InKillChance)
@@ -369,14 +376,21 @@ void AGrenade::ApplyBlast(UWorld* World, const FVector& Origin, float InKillRadi
 			}
 			else
 			{
-				Soldier->ApplyStun(InCloseStunDuration);
+				Soldier->ApplyStun(StunSeconds);
 				Effect = TEXT("stunned_close");
 			}
 		}
 		else if (Metres <= InStunRadius)
 		{
-			Soldier->ApplyStun(InStunDuration);
+			Soldier->ApplyStun(StunSeconds);
 			Effect = TEXT("stunned");
+		}
+		if (Effect)
+		{
+			const bool bKilled = Soldier->IsDead();
+			UE_LOG(LogSquadGrenade, Log, TEXT("Blast (%s) at %.2f m: %s %s (stun %.2f s)."),
+				Method == EKillMethod::C4 ? TEXT("C4") : TEXT("grenade"), Metres, *Soldier->GetName(), Effect,
+				bKilled ? 0.f : StunSeconds);
 		}
 		if (Stats && Effect)
 		{

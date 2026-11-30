@@ -138,8 +138,8 @@ void AC4Charge::Arm(ABreachableWall* InWall, FIntPoint InWallCell, FIntPoint InS
 	KillRadius = Data.C4KillRadius;
 	StunRadius = Data.C4StunRadius;
 	KillChance = Data.GrenadeKillChance;
-	CloseStunDuration = Data.GrenadeCloseStunDuration;
-	StunDuration = Data.GrenadeStunDuration;
+	StunMaxDuration = Data.GrenadeStunMaxDuration;
+	StunMinDuration = Data.GrenadeStunMinDuration;
 
 	if (const AGridManager* Grid = AGridManager::Find(this))
 	{
@@ -245,7 +245,7 @@ void AC4Charge::Detonate()
 	}
 	// Grenade blast effects on soldiers round the charge, friend or foe. Pure distance: the wall being blown
 	// apart doesn't shield anyone behind it.
-	AGrenade::ApplyBlast(GetWorld(), Origin, KillRadius, KillChance, CloseStunDuration, StunRadius, StunDuration, Placer.Get(), EKillMethod::C4);
+	AGrenade::ApplyBlast(GetWorld(), Origin, KillRadius, KillChance, StunMaxDuration, StunRadius, StunMinDuration, Placer.Get(), EKillMethod::C4);
 }
 
 void AC4Charge::Fizzle()

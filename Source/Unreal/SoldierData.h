@@ -110,19 +110,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0"))
 	float GrenadeKillRadius = 1.f;
 
-	/** Chance (0-1) that a soldier within GrenadeKillRadius is killed; otherwise stunned for GrenadeCloseStunDuration. */
+	/** Chance (0-1) that a soldier within GrenadeKillRadius is killed; otherwise it is stunned like anyone in range. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0", ClampMax = "1"))
 	float GrenadeKillChance = 0.1f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0"))
-	float GrenadeCloseStunDuration = 7.f;
 
 	/** GDD §7.1: the blast is 5 m across, so soldiers within 2.5 m of the grenade are stunned. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0"))
 	float GrenadeStunRadius = 2.5f;
 
+	/**
+	 * GDD §7.1: stun length scales with distance from the blast, linearly from GrenadeStunMaxDuration on the blast
+	 * point (a direct hit) down to GrenadeStunMinDuration at the edge of the stun radius. C4 uses the same durations
+	 * over its own C4StunRadius.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0"))
-	float GrenadeStunDuration = 5.f;
+	float GrenadeStunMaxDuration = 10.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0"))
+	float GrenadeStunMinDuration = 3.f;
 
 	/** Seconds from the bounce to detonation. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0"))

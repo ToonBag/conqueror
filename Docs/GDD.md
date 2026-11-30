@@ -1,7 +1,9 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.82 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.83 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.83):** Grenade stuns scale with distance (§5.1, §7.1, §7.2). A grenade stun now lasts from **10 s** for a soldier on the blast point (a direct hit) down to **3 s** at the edge of the stun radius (2.5 m), linear in distance: about 7.2 s at 1 m, 5.8 s at 1.5 m, 4.4 s at 2 m. This replaces the fixed 7 s (within 1 m, surviving the 10% kill roll) and 5 s (within 2.5 m). The kill zone and kill chance are unchanged; a soldier who survives the kill roll is stunned by the same rule. C4 uses the same 10 s to 3 s over its own 4 m stun radius. Tuning: `GrenadeStunMaxDuration` / `GrenadeStunMinDuration` in `DA_SoldierTuning` (replacing `GrenadeCloseStunDuration` / `GrenadeStunDuration`). The squad-bar card and soldier label already count the stun down from its real length.
 
 > **Changelog (v0.82):** **Map choice when queuing** (§3.1, §3.4.1). The PLAY tab has a **MAP** row above the mode cards: **Any map** (the default) or one map from the lobby service's map pool (Farmstead, Small House). Only the party leader picks, before searching; the queue bar shows the map being searched for. Matchmaking only puts parties together whose choices agree: the same map, or *Any map* with anything. When every party in a match took *Any map*, the map is random from the pool, as before. A specific map can mean a longer wait when few players are online. **Cover in packaged builds:** walls, low walls, hay, trees and props were missing in the packaged (cooked) game because their meshes are built when the level is edited and cooking leaves those pieces out; cover now builds its meshes when the match starts if they are missing (no gameplay change: cover cells were always registered). **Playtest server** (`Docs/Playtest.md`): the cloud VM now also runs the lobby service, and friends' `Join.bat` starts the game on the main menu signed in to it, so they party up and queue there; its matchmaking starts an Opens match with one player a side after 15 s (playtest setting only; §3.4.1's numbers are unchanged).
 
@@ -350,7 +352,7 @@ A squad must stay together: its two furthest-apart living soldiers may never be 
 | ------------ | ----------- |
 | **Active**   | Fully operational — can move, shoot, throw grenades, take cover, trade. |
 | **Stressed** | Active but with degraded performance. |
-| **Stunned**  | Incapacitated; cannot act. Knocked prone for the duration of the stun, then returns to its previous stance. May be dragged by an allied soldier (see §5.4). Recovery time is dynamically based on grenade proximity: **7 seconds** if within 1 m, and **5 seconds** if within 2.5 m (4 m for C4, §7.2). |
+| **Stunned**  | Incapacitated; cannot act. Knocked prone for the duration of the stun, then returns to its previous stance. May be dragged by an allied soldier (see §5.4). Recovery time scales with how close the soldier was to the blast: **10 seconds** on the blast point down to **3 seconds** at the edge of the stun radius (2.5 m for a grenade, 4 m for C4, §7.2), linear in distance (§7.1). |
 | **Injured**  | Shot from more than 5 metres away (a hit from 5 metres or closer kills outright). Can only crawl (reduced movement speed). Cannot sprint or use cover normally. If hit by another shot while Injured, the soldier dies immediately. **Bleeds out** (dies) **75 s** after being injured unless a medkit treatment (§5.2) finishes first; the timer pauses while a medic is applying the medkit, not while being dragged (_provisional_). A bleed-out death is credited to whoever fired the injuring shot. May be dragged by an allied soldier (see §5.4). |
 | **Dead**     | Removed from active play. Leaves a corpse that can be looted by nearby soldiers. The corpse may be dragged by an allied soldier (e.g. to clear the position or move to cover; see §5.4). |
 
@@ -488,8 +490,8 @@ Each soldier carries 5 fragmentation grenades. A grenade is thrown from the cent
 
 The blast is **5 m across** (2.5 m radius), measured on the ground from where the grenade comes to rest.
 
-- **Landing within 1 metre:** 10% chance to KILL the soldier outright. If no kill, the soldier is stunned for **7 seconds**.
-- **Landing within 2.5 metres:** STUN — Soldier is incapacitated for **5 seconds**.
+- **Landing within 1 metre:** 10% chance to KILL the soldier outright. If no kill, the soldier is stunned as below.
+- **Landing within 2.5 metres:** STUN — Soldier is incapacitated for **10 seconds** on the blast point (a direct hit) down to **3 seconds** at 2.5 m, linear in distance: stun = 10 − 7 × (distance / 2.5 m), so about 7.2 s at 1 m, 5.8 s at 1.5 m and 4.4 s at 2 m.
 - **Outside 2.5 metres:** No effect.
 
 Grenades follow a ballistic arc, cannot pass through solid walls, but can be thrown through windows. On landing, the grenade bounces once before coming to rest. It detonates 0.5 seconds after the bounce. Grenade effects apply to every soldier in range, friend or foe, unless cover shields them.
@@ -529,11 +531,11 @@ Each soldier carries **1 C4** (§4.2). It is placed on a weakened wall (§9.4) t
 - **Fuse:** it detonates **5 s** after it is placed (_provisional_). It can't be disarmed or moved.
 - **Detonation:**
   - **Breach:** the wall is breached (§9.4), unless it was already reinforced when the C4 finished being placed.
-  - **Blast:** every soldier round the charge, friend or foe, gets the frag grenade's effects (§7.1) but with C4's own radii, centred on the charge: within **1 m**, 10% chance to be killed, otherwise stunned for 7 s; within **4 m**, stunned for 5 s (_provisional_; larger than a grenade's 2.5 m). The wall doesn't shield anyone, since it is the thing being blown apart, so soldiers on the far side are caught too. Distance is measured on the ground and, unlike a grenade (§7.1), no other cover shields anyone from it either. The soldier who placed it is credited with any kills (the kill feed shows the explosive icon and "C4"). It is kneeling about half a metre from the charge, so it must move away during the fuse.
+  - **Blast:** every soldier round the charge, friend or foe, gets the frag grenade's effects (§7.1) but with C4's own radii, centred on the charge: within **1 m**, 10% chance to be killed; anyone else within **4 m** is stunned for 10 s at the charge down to 3 s at 4 m, linear in distance (_provisional_; larger than a grenade's 2.5 m). The wall doesn't shield anyone, since it is the thing being blown apart, so soldiers on the far side are caught too. Distance is measured on the ground and, unlike a grenade (§7.1), no other cover shields anyone from it either. The soldier who placed it is credited with any kills (the kill feed shows the explosive icon and "C4"). It is kneeling about half a metre from the charge, so it must move away during the fuse.
 - **On a reinforced wall:** a C4 that finished being placed on a wall that was already reinforced still explodes (blast as above) but doesn't breach. (C4 can't be *started* on a reinforced wall, but the wall may be reinforced while the C4 is still being placed.)
 - **Dud:** if a reinforcement on the same wall **finishes while the C4's fuse is burning**, the C4 is a dud: it fizzles out with a grey puff, its light goes out and it shows **DUD** for a few seconds, then disappears. No breach and no blast. With a 5 s fuse, this means the reinforcement must already have been under way before the C4 finished being placed.
 - **Who sees it:** the placing team always sees its charges. The enemy sees one only while one of its living soldiers has a sight line (§9.3) to the open cell in front of the charge, at the charge's height (60 cm), within the 40 m sight range. The explosion is seen by everyone.
-- Server-only like grenades: the fuse, breach, blast rolls and dud check all run on the server; the charge (state, team, fuse, enemy visibility) replicates. Tuning: `C4FuseTime`, `C4KillRadius` and `C4StunRadius` in the soldier data asset (`USoldierData`, `DA_SoldierTuning`); the blast reuses the grenade's kill chance and stun durations.
+- Server-only like grenades: the fuse, breach, blast rolls and dud check all run on the server; the charge (state, team, fuse, enemy visibility) replicates. Tuning: `C4FuseTime`, `C4KillRadius` and `C4StunRadius` in the soldier data asset (`USoldierData`, `DA_SoldierTuning`); the blast reuses the grenade's kill chance and stun durations (`GrenadeStunMaxDuration` / `GrenadeStunMinDuration`).
 
 ## 8. Stress System
 
