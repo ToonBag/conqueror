@@ -128,6 +128,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Squad")
 	void PressStanceKey(ESoldierStance Key) { IssueStanceToggle(Key); }
 
+	/** Grenade order for the current selection, exactly as Alt + left click on Point. Used by tests. */
+	UFUNCTION(BlueprintCallable, Category = "Squad")
+	void OrderGrenadeSelected(FVector Point) { IssueGrenade(Point); }
+
+	/**
+	 * What a left click (bGrenade: Alt + left click) at this viewport position would target, as the mouse handling
+	 * resolves it: the square (and exact point) on the floor, through walls, cover and props, or the soldier under it.
+	 * False if it is off the map. Used by tests.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Squad")
+	bool GetMapTargetAt(FVector2D ScreenPosition, bool bGrenade, FIntPoint& OutCell, FVector& OutPoint, ASoldier*& OutSoldier) const;
+
 	/** First selected soldier (lowest number), or nullptr. */
 	UFUNCTION(BlueprintPure, Category = "Squad")
 	ASoldier* GetSelectedSoldier() const;
@@ -568,11 +580,24 @@ private:
 	void HandleKeys();
 	void HandleMouse();
 
-	/** The full-wall or window-wall cell whose slab the cursor ray meets first (before the ground), and how far along the ray. */
-	bool FindFullWallUnderCursor(FIntPoint& OutCell, float& OutDistance) const;
+	/** GDD §13: where a cursor ray meets the grid's floor plane, ignoring walls, cover and props. */
+	bool GroundPointOnRay(const FVector& Origin, const FVector& Dir, FVector& OutPoint) const;
+
+	/** What the cursor at a screen position points at on the battlefield (GDD §7, §13). */
+	struct FMapCursorTarget
+	{
+		ASoldier* Soldier = nullptr; // A soldier catches the cursor (corpses too); nothing else does.
+		FIntPoint Cell = FIntPoint::ZeroValue; // Move / face square: the soldier's, else the floor's under the cursor.
+		FVector Point = FVector::ZeroVector;
+		bool bValidCell = false;
+		FIntPoint GrenadeCell = FIntPoint::ZeroValue; // Where a grenade would land (moved out of a wall's slab).
+		FVector GrenadePoint = FVector::ZeroVector;
+		bool bValidGrenadeCell = false;
+	};
+	bool ResolveMapTarget(FVector2D ScreenPosition, FMapCursorTarget& Out) const;
 
 	/** GDD §7: a grenade aim point on the floor under a wall is moved along the cursor ray to just past the wall. */
-	void NudgeGrenadePointOutOfWall(FVector& Point) const;
+	void NudgeGrenadePointOutOfWall(FVector& Point, const FVector& RayDir) const;
 	/** Clicks over the open loot menu go to it. Returns true if the cursor is on the menu. */
 	bool HandleLootMenuMouse();
 
@@ -605,11 +630,10 @@ private:
 	FIntPoint BoxPendingCell = FIntPoint::ZeroValue;
 
 	/**
-	 * The thing under the cursor behind the selected soldiers: their tall click shapes cover the cells behind them on
-	 * screen, so a click there goes through to that cell instead of reselecting them. False if the cursor is on a
-	 * selected soldier's own cell (that click still selects it) or there is nothing behind.
+	 * GDD §13: the soldier under the cursor, looking through walls, cover and props (they never catch the cursor).
+	 * bThroughSelected also looks through the selected soldiers, whose tall click shapes cover the cells behind them.
 	 */
-	bool TraceBehindSelected(const ASoldier& HitSoldier, FHitResult& OutHit) const;
+	ASoldier* SoldierOnRay(const FVector& Origin, const FVector& Dir, bool bThroughSelected) const;
 
 	/**
 	 * GDD §13.1: while the tactical map is open it takes every click. Buttons on its side panel, then the map:

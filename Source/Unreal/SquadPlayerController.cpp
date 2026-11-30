@@ -484,17 +484,12 @@ bool ASquadPlayerController::HandleMinimapMouse()
 	return SquadHUD->IsOverMinimap(Mouse);
 }
 
-void ASquadPlayerController::NudgeGrenadePointOutOfWall(FVector& Point) const
+void ASquadPlayerController::NudgeGrenadePointOutOfWall(FVector& Point, const FVector& RayDir) const
 {
 	// The cursor ray can meet the floor under a wall (pointing at its foot). Carry on along the ray, away from the
 	// camera, to the floor just past the wall, where the grenade can land.
-	FVector Origin, Dir;
-	if (!Grid || !DeprojectMousePositionToWorld(Origin, Dir))
-	{
-		return;
-	}
-	const FVector Step = FVector(Dir.X, Dir.Y, 0.f).GetSafeNormal() * 5.f;
-	if (Step.IsNearlyZero())
+	const FVector Step = FVector(RayDir.X, RayDir.Y, 0.f).GetSafeNormal() * 5.f;
+	if (!Grid || Step.IsNearlyZero())
 	{
 		return;
 	}
@@ -531,50 +526,82 @@ void ASquadPlayerController::NudgeGrenadePointOutOfWall(FVector& Point) const
 	}
 }
 
-bool ASquadPlayerController::FindFullWallUnderCursor(FIntPoint& OutCell, float& OutDistance) const
+bool ASquadPlayerController::GroundPointOnRay(const FVector& Origin, const FVector& Dir, FVector& OutPoint) const
 {
-	// Full walls and window walls are 2.6 m tall (the wall meshes; gameplay heights are on the grid).
-	constexpr float WallTop = 260.f;
-	constexpr float Step = 5.f;
-	FVector Origin, Dir;
-	if (!Grid || !DeprojectMousePositionToWorld(Origin, Dir) || Dir.Z > -KINDA_SMALL_NUMBER)
+	// GDD §13: the cursor picks the grid square under it on the ground, through walls, cover and props. Project the
+	// cursor ray onto the grid's floor plane (the maps are flat), so nothing standing on the floor gets in the way.
+	if (!Grid || Dir.Z > -KINDA_SMALL_NUMBER)
 	{
 		return false;
 	}
-	// March down the cursor ray from wall-top height to the ground; the first full-wall cell it enters is the one seen.
-	// Walls are slabs about 30 cm thick across the middle of their cells (a little margin here): the ray must pass
-	// through one, not just through the open part of a wall cell beside it. A junction cell carries both slabs.
-	constexpr float HalfThickness = 20.f;
-	auto IsFullWall = [this](FIntPoint Cell)
+	const float T = (Grid->GetActorLocation().Z - Origin.Z) / Dir.Z;
+	if (T <= 0.f)
 	{
-		const FGridCoverCell* Cover = Grid->GetCoverCell(Cell);
-		return Cover && !Cover->bPassable && (Cover->Type == ECoverType::WallCorner || Cover->Type == ECoverType::Window);
-	};
-	const float GroundZ = Grid->GetActorLocation().Z;
-	const float TTop = FMath::Max(0.f, (GroundZ + WallTop - Origin.Z) / Dir.Z);
-	const float TGround = (GroundZ - Origin.Z) / Dir.Z;
-	for (float T = TTop; T <= TGround; T += Step)
+		return false;
+	}
+	OutPoint = Origin + Dir * T;
+	return true;
+}
+
+bool ASquadPlayerController::ResolveMapTarget(FVector2D ScreenPosition, FMapCursorTarget& Out) const
+{
+	Out = FMapCursorTarget();
+	FVector Origin, Dir;
+	if (!Grid || !DeprojectScreenPositionToWorld(ScreenPosition.X, ScreenPosition.Y, Origin, Dir))
 	{
-		FIntPoint Cell;
-		const FVector P = Origin + Dir * T;
-		if (!Grid->WorldToCell(P, Cell) || !IsFullWall(Cell))
+		return false;
+	}
+	// GDD §13: only soldiers catch the cursor; walls, cover and props are looked through to the floor.
+	ASoldier* HitSoldier = SoldierOnRay(Origin, Dir, false);
+	if (HitSoldier && !HitSoldier->IsDead() && Selected.Contains(HitSoldier))
+	{
+		// GDD §13: the cursor goes through selected soldiers to the cell behind them (move, face, grenade there).
+		if (ASoldier* Behind = SoldierOnRay(Origin, Dir, true))
 		{
-			continue;
+			HitSoldier = Behind; // Another soldier behind: an enemy to attack, a squad-mate to select.
 		}
-		const FVector Offset = P - Grid->CellToWorld(Cell);
-		const bool bAlongX = Grid->GetCoverCell(Cell)->bRunsAlongX;
-		const bool bInXSlab = FMath::Abs(Offset.Y) <= HalfThickness
-			&& (bAlongX || IsFullWall(Cell + FIntPoint(1, 0)) || IsFullWall(Cell - FIntPoint(1, 0)));
-		const bool bInYSlab = FMath::Abs(Offset.X) <= HalfThickness
-			&& (!bAlongX || IsFullWall(Cell + FIntPoint(0, 1)) || IsFullWall(Cell - FIntPoint(0, 1)));
-		if (bInXSlab || bInYSlab)
+		else
 		{
-			OutCell = Cell;
-			OutDistance = T;
-			return true;
+			FVector Ground;
+			FIntPoint GroundCell;
+			if (GroundPointOnRay(Origin, Dir, Ground) && Grid->WorldToCell(Ground, GroundCell) && GroundCell != HitSoldier->GetCurrentCell())
+			{
+				HitSoldier = nullptr; // The ground behind; the soldier's own cell still selects it.
+			}
 		}
 	}
-	return false;
+	Out.Soldier = HitSoldier;
+	// GDD §7, §13: anything but a soldier is looked through. Moves, facing and grenades go to the floor where the
+	// cursor ray meets it, behind walls, cover and props, so the camera angle never hides a square.
+	if (HitSoldier)
+	{
+		Out.Point = HitSoldier->GetActorLocation();
+		Out.bValidCell = Grid->WorldToCell(Out.Point, Out.Cell);
+	}
+	else if (GroundPointOnRay(Origin, Dir, Out.Point))
+	{
+		Out.bValidCell = Grid->WorldToCell(Out.Point, Out.Cell);
+	}
+	// A grenade aimed at the foot of a wall (the floor inside its slab) lands just past the wall instead.
+	Out.GrenadePoint = Out.Point;
+	Out.GrenadeCell = Out.Cell;
+	Out.bValidGrenadeCell = Out.bValidCell;
+	if (Out.bValidGrenadeCell && !HitSoldier)
+	{
+		NudgeGrenadePointOutOfWall(Out.GrenadePoint, Dir);
+		Out.bValidGrenadeCell = Grid->WorldToCell(Out.GrenadePoint, Out.GrenadeCell);
+	}
+	return true;
+}
+
+bool ASquadPlayerController::GetMapTargetAt(FVector2D ScreenPosition, bool bGrenade, FIntPoint& OutCell, FVector& OutPoint, ASoldier*& OutSoldier) const
+{
+	FMapCursorTarget Target;
+	ResolveMapTarget(ScreenPosition, Target);
+	OutSoldier = Target.Soldier;
+	OutCell = bGrenade ? Target.GrenadeCell : Target.Cell;
+	OutPoint = bGrenade ? Target.GrenadePoint : Target.Point;
+	return bGrenade ? Target.bValidGrenadeCell : Target.bValidCell;
 }
 
 void ASquadPlayerController::HandleMouse()
@@ -600,49 +627,19 @@ void ASquadPlayerController::HandleMouse()
 		return; // The cursor is on the loot menu, squad bar or minimap: nothing reaches the map.
 	}
 
-	FHitResult Hit;
-	const bool bHit = GetHitResultUnderCursor(ECC_Visibility, false, Hit);
-	ASoldier* HitSoldier = bHit ? Cast<ASoldier>(Hit.GetActor()) : nullptr;
-	if (HitSoldier && !HitSoldier->IsDead() && Selected.Contains(HitSoldier))
+	FMapCursorTarget CursorTarget;
+	float MouseX = 0.f, MouseY = 0.f;
+	if (GetMousePosition(MouseX, MouseY))
 	{
-		// GDD §13: the cursor goes through selected soldiers to the cell behind them (move, face, grenade there).
-		FHitResult Behind;
-		if (TraceBehindSelected(*HitSoldier, Behind))
-		{
-			Hit = Behind;
-			HitSoldier = Cast<ASoldier>(Hit.GetActor());
-		}
+		ResolveMapTarget(FVector2D(MouseX, MouseY), CursorTarget);
 	}
-
-	FIntPoint HoverCell = FIntPoint::ZeroValue;
-	FVector HoverPoint = FVector::ZeroVector; // The exact spot under the cursor (grenades land on it, GDD §7).
-	bool bValidCell = false;
-	if (Grid && bHit)
-	{
-		HoverPoint = HitSoldier ? HitSoldier->GetActorLocation() : FVector(Hit.ImpactPoint);
-		bValidCell = Grid->WorldToCell(HoverPoint, HoverCell);
-	}
-	// GDD §7, §13: a grenade goes where the cursor ray meets the floor, through walls: pointing at a wall's face
-	// or top aims at the ground behind it, so the camera angle never stops a throw round a corner.
-	FVector GrenadePoint = HoverPoint;
-	FIntPoint GrenadeCell = HoverCell;
-	bool bValidGrenadeCell = bValidCell;
-	if (bValidGrenadeCell && !HitSoldier)
-	{
-		NudgeGrenadePointOutOfWall(GrenadePoint);
-		bValidGrenadeCell = Grid->WorldToCell(GrenadePoint, GrenadeCell);
-	}
-	// Cover meshes let the mouse trace through, so the ground behind cover can be clicked. A full wall is too tall
-	// for that: the cursor on its face or top picks the wall's own cell, never the hidden cell behind it.
-	FIntPoint WallCell;
-	float WallDistance = 0.f;
-	if (Grid && FindFullWallUnderCursor(WallCell, WallDistance) && (!bHit || WallDistance < Hit.Distance))
-	{
-		HitSoldier = nullptr;
-		HoverCell = WallCell;
-		HoverPoint = Grid->CellToWorld(WallCell);
-		bValidCell = true;
-	}
+	ASoldier* HitSoldier = CursorTarget.Soldier;
+	FIntPoint HoverCell = CursorTarget.Cell;
+	FVector HoverPoint = CursorTarget.Point; // The exact spot under the cursor (grenades land on it, GDD §7).
+	bool bValidCell = CursorTarget.bValidCell;
+	const FVector GrenadePoint = CursorTarget.GrenadePoint;
+	const FIntPoint GrenadeCell = CursorTarget.GrenadeCell;
+	const bool bValidGrenadeCell = CursorTarget.bValidGrenadeCell;
 	const bool bGrenadeModifier = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
 	if (Grid)
 	{
@@ -697,7 +694,6 @@ void ASquadPlayerController::HandleMouse()
 				}
 			}
 		}
-		float MouseX = 0.f, MouseY = 0.f;
 		if (Target && GetMousePosition(MouseX, MouseY))
 		{
 			OpenContextMenu(Target, FVector2D(MouseX, MouseY));
@@ -758,28 +754,39 @@ void ASquadPlayerController::HandleMouse()
 	}
 }
 
-bool ASquadPlayerController::TraceBehindSelected(const ASoldier& HitSoldier, FHitResult& OutHit) const
+ASoldier* ASquadPlayerController::SoldierOnRay(const FVector& Origin, const FVector& Dir, bool bThroughSelected) const
 {
-	FVector Origin, Dir;
-	if (!Grid || !DeprojectMousePositionToWorld(Origin, Dir))
+	if (!GetWorld())
 	{
-		return false;
+		return nullptr;
 	}
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(ClickBehindSelected), false);
-	for (const ASoldier* Soldier : Selected)
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SoldierUnderCursor), false);
+	if (bThroughSelected)
 	{
-		Params.AddIgnoredActor(Soldier);
+		for (const ASoldier* Soldier : Selected)
+		{
+			Params.AddIgnoredActor(Soldier);
+		}
 	}
-	if (!GetWorld()->LineTraceSingleByChannel(OutHit, Origin, Origin + Dir * HitResultTraceDistance, ECC_Visibility, Params))
+	// Anything else that blocks the mouse channel (a level prop, the floor) is skipped and the trace goes on.
+	for (int32 Attempt = 0; Attempt < 8; ++Attempt)
 	{
-		return false;
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * HitResultTraceDistance, ECC_Visibility, Params))
+		{
+			return nullptr;
+		}
+		if (ASoldier* Soldier = Cast<ASoldier>(Hit.GetActor()))
+		{
+			return Soldier;
+		}
+		if (!Hit.GetActor())
+		{
+			return nullptr;
+		}
+		Params.AddIgnoredActor(Hit.GetActor());
 	}
-	if (Cast<ASoldier>(OutHit.GetActor()))
-	{
-		return true; // Another soldier behind: an enemy to attack, a squad-mate to select.
-	}
-	FIntPoint Cell;
-	return Grid->WorldToCell(OutHit.ImpactPoint, Cell) && Cell != HitSoldier.GetCurrentCell();
+	return nullptr;
 }
 
 void ASquadPlayerController::ArmBoxSelect(bool bWithMove, FIntPoint MoveCell)
