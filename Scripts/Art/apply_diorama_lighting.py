@@ -12,7 +12,7 @@ olive lower hemisphere for bounce, a light warm haze, and a gentle warm grade wi
 import os
 import unreal
 
-MAPS = ["/Game/Maps/Farmstead", "/Game/Maps/SmallHouse", "/Game/Maps/Main"]
+MAPS = ["/Game/Maps/Farmstead", "/Game/Maps/SmallHouse", "/Game/Maps/StreetBlocks", "/Game/Maps/Main"]
 LOG = os.path.join(unreal.Paths.project_saved_dir(), "ArtLog", "diorama_lighting.txt")
 
 SUN = dict(pitch=-42.0, yaw=-35.0, intensity=10.0, color=unreal.Color(r=255, g=238, b=214, a=255), source_angle=8.0, shadow_amount=0.82)

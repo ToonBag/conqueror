@@ -74,7 +74,7 @@ $Start = if ($LobbyPort -gt 0) { @"
 2. The game opens on the main menu. Type a player name and sign in (the top-right corner says ONLINE).
    - To play together: one of you (the party leader) types a friend's name in the PARTY panel and presses
      INVITE; the friend presses ACCEPT. Your party always plays on one team.
-   - The leader picks a MAP (Any map, Farmstead or Small House) and presses FIND MATCH on Opens.
+   - The leader picks a MAP (Any map, Farmstead, Small House or Street Blocks) and presses FIND MATCH on Opens.
    - A match starts when there is someone on each side (bots play missing squads). The game loads the map
      by itself; after the debrief, Return to lobby takes you back to the menu.
    - "Can't reach the lobby": the host's server isn't running. Ask the host, then run Join.bat again.
