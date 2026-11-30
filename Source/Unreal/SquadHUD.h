@@ -249,6 +249,9 @@ private:
 	/** Move range outline, cover-direction preview and cover vision flashes, under the panels. */
 	void DrawBattlefieldOverlays(ASquadPlayerController& PC);
 
+	/** GDD §13.4: a red-cross marker with the bleed-out timer over every injured own or allied soldier. */
+	void DrawInjuryMarkers(ASquadPlayerController& PC);
+
 	/**
 	 * GDD §4.3 / §13: a faint outline round the cells the selection can be sent to without hitting the squad
 	 * cohesion limit (for a group: where its lead soldier can go with the formation kept). Hidden when nothing

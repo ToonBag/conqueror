@@ -3,6 +3,7 @@
 
 #include "SquadHUD.h"
 #include "SquadHUDDraw.h"
+#include "SquadUIStyle.h"
 #include "SquadPlayerController.h"
 #include "Soldier.h"
 #include "SoldierData.h"
@@ -520,6 +521,79 @@ void ASquadHUD::AddVisionFlashes(ASquadPlayerController& PC, TArray<FCanvasUVTri
 		if (Ok[P.Num() - 1])
 		{
 			AddSegment(Tris, Apex, P.Last(), W, Edge, false);
+		}
+	}
+}
+
+// ---------------------------------------------------------------- Injury markers (GDD §5.1, §13.4)
+
+void ASquadHUD::DrawInjuryMarkers(ASquadPlayerController& PC)
+{
+	if (!Canvas || IsRunningDedicatedServer())
+	{
+		return;
+	}
+	AGridManager* Grid = AGridManager::Find(this);
+	if (!Grid)
+	{
+		return;
+	}
+	const float S = LastScale;
+	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
+	const float Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.f;
+
+	for (const TWeakObjectPtr<ASoldier>& Weak : Grid->GetSoldiers())
+	{
+		const ASoldier* Soldier = Weak.Get();
+		// Own and allied soldiers only: the enemy never learns who is waiting for a medic.
+		if (!Soldier || Soldier->Team != PC.PlayerTeam || !Soldier->IsInjured())
+		{
+			continue;
+		}
+		// Above the (prone) soldier's name and status labels. Projected with the canvas so it lines up at any
+		// render size (screenshots, the editor viewport).
+		const FVector P3 = Canvas->Project(Soldier->GetActorLocation() + FVector(0.f, 0.f, 185.f), true);
+		if (P3.Z <= 0.f)
+		{
+			continue; // Behind the camera.
+		}
+		const FVector2D P(P3.X, P3.Y);
+		const float Bleed = Soldier->GetBleedOutRemaining();
+		const bool bPaused = Soldier->IsBleedOutPaused();
+		const FString Timer = Bleed > 0.f ? FString::Printf(TEXT("%ds"), FMath::CeilToInt(Bleed)) : FString();
+		float TW = 0.f, TH = 0.f;
+		GetTextSize(Timer, TW, TH, Font, 1.1f * S);
+
+		const float Icon = 16.f * S;
+		const float Pad = 4.f * S;
+		const float Gap = Timer.IsEmpty() ? 0.f : 5.f * S;
+		const float W = Pad + Icon + Gap + TW + Pad + (Timer.IsEmpty() ? 0.f : 2.f * S);
+		const float H = Icon + 2.f * Pad;
+		const float X = FMath::RoundToFloat(P.X - W * 0.5f);
+		const float Y = FMath::RoundToFloat(P.Y - H);
+		DrawGlass(X, Y, W, H, SquadUI::PanelFill);
+
+		// Red cross on white: the medical symbol. Pulses in the last 10 s while nobody is treating the soldier.
+		const float IX = X + Pad, IY = Y + Pad;
+		DrawRect(FLinearColor(0.96f, 0.96f, 0.94f), IX, IY, Icon, Icon);
+		const float Arm = FMath::RoundToFloat(Icon * 0.22f);
+		const float Len = FMath::RoundToFloat(Icon * 0.72f);
+		const float Off = FMath::RoundToFloat((Icon - Len) * 0.5f);
+		const float Mid = FMath::RoundToFloat((Icon - Arm) * 0.5f);
+		float CrossAlpha = 1.f;
+		if (!bPaused && Bleed > 0.f && Bleed <= 10.f)
+		{
+			CrossAlpha = 0.55f + 0.45f * (0.5f + 0.5f * FMath::Cos(Now * 2.f * PI * 1.5f));
+		}
+		const FLinearColor Red(0.84f, 0.08f, 0.08f, CrossAlpha);
+		DrawRect(Red, IX + Off, IY + Mid, Len, Arm);
+		DrawRect(Red, IX + Mid, IY + Off, Arm, Len);
+
+		if (!Timer.IsEmpty())
+		{
+			// Green while a medic holds the timer (GDD §5.2), red in the last 10 s, otherwise white.
+			const FLinearColor TextColor = bPaused ? SquadUI::Good : (Bleed <= 10.f ? SquadUI::Danger : SquadUI::TextHi);
+			DrawText(Timer, TextColor, IX + Icon + Gap, Y + (H - TH) * 0.5f, Font, 1.1f * S);
 		}
 	}
 }
