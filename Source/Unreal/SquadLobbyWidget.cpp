@@ -868,6 +868,8 @@ UWidget* USquadLobbyWidget::BuildSettingsTab()
 		const TCHAR* Keys[][2] = {
 			{ TEXT("W A S D / screen edge"), TEXT("Pan the camera") },
 			{ TEXT("Q / E"), TEXT("Rotate the camera") },
+			{ TEXT("Right drag"), TEXT("Drag the camera") },
+			{ TEXT("Middle drag"), TEXT("Rotate the camera") },
 			{ TEXT("Mouse wheel"), TEXT("Zoom") },
 			{ TEXT("1 2 3 4 / left click"), TEXT("Select a soldier") },
 			{ TEXT("Left drag"), TEXT("Box select") },
@@ -877,7 +879,7 @@ UWidget* USquadLobbyWidget::BuildSettingsTab()
 			{ TEXT("H"), TEXT("Hold fire") },
 			{ TEXT("Tab"), TEXT("Loot & trade / loadout") },
 			{ TEXT("M"), TEXT("Tactical map") },
-			{ TEXT("Middle mouse"), TEXT("Command wheel (hold) / ping (tap)") },
+			{ TEXT("Left Ctrl"), TEXT("Command wheel (hold) / ping (tap)") },
 		};
 		for (const auto& K : Keys)
 		{

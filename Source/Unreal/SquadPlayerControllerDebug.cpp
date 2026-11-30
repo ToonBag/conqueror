@@ -359,7 +359,7 @@ bool ASquadPlayerController::HandleDebugMouse()
 	}
 	const FVector2D Mouse(MouseX, MouseY);
 	const bool bLeft = WasInputKeyJustPressed(EKeys::LeftMouseButton);
-	const bool bRight = WasInputKeyJustPressed(EKeys::RightMouseButton);
+	const bool bRight = WasRightClicked();
 
 	if (bDebugMenuOpen && SquadHUD->IsOverDebugMenu(Mouse))
 	{
@@ -547,6 +547,16 @@ void ASquadPlayerController::ServerDebugAction_Implementation(ESquadDebugAction 
 		break;
 	default:
 		break;
+	}
+#endif
+}
+
+void ASquadPlayerController::DebugInputKey(FKey Key, bool bPressed)
+{
+#if !UE_BUILD_SHIPPING
+	if (IsLocalController() && Key.IsValid())
+	{
+		InputKey(FInputKeyEventArgs::CreateSimulated(Key, bPressed ? IE_Pressed : IE_Released, bPressed ? 1.f : 0.f));
 	}
 #endif
 }

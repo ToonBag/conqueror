@@ -44,6 +44,31 @@ void ASquadCameraPawn::Rotate(float Input, float DeltaSeconds)
 	}
 }
 
+void ASquadCameraPawn::DragPan(const FVector2D& PixelDelta, const FVector2D& ViewportSize)
+{
+	if (PixelDelta.IsNearlyZero() || ViewportSize.X <= 1.f)
+	{
+		return;
+	}
+	// Grab the ground: the point under the cursor stays under it. Ground covered by one pixel at the focus point
+	// (the arm's end); a pixel up or down the screen covers more ground because the camera looks down at an angle.
+	const float PerPixel = 2.f * SpringArm->TargetArmLength * FMath::Tan(FMath::DegreesToRadians(FieldOfView * 0.5f)) / ViewportSize.X;
+	const float PerPixelDepth = PerPixel / FMath::Max(FMath::Sin(FMath::DegreesToRadians(-CameraPitch)), 0.1f);
+	const FRotator Yaw(0.f, GetActorRotation().Yaw, 0.f);
+	const FVector Forward = Yaw.RotateVector(FVector::ForwardVector);
+	const FVector Right = Yaw.RotateVector(FVector::RightVector);
+	// Mouse right: the ground follows it, so the camera goes left. Mouse down: the ground comes nearer, camera goes forward.
+	AddActorWorldOffset(-Right * PixelDelta.X * PerPixel + Forward * PixelDelta.Y * PerPixelDepth);
+}
+
+void ASquadCameraPawn::DragRotate(float PixelDeltaX)
+{
+	if (!FMath::IsNearlyZero(PixelDeltaX))
+	{
+		AddActorWorldRotation(FRotator(0.f, PixelDeltaX * DragRotateDegreesPerPixel, 0.f));
+	}
+}
+
 void ASquadCameraPawn::Zoom(float WheelDelta)
 {
 	if (!FMath::IsNearlyZero(WheelDelta))
