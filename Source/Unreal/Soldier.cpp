@@ -3049,13 +3049,27 @@ bool ASoldier::CanSee(const ASoldier* Target) const
 	return false;
 }
 
-void ASoldier::GetSightOrigins(FIntPoint OtherCell, TArray<FIntPoint, TInlineAllocator<3>>& OutCells) const
+void ASoldier::GetSightOrigins(FIntPoint OtherCell, TArray<FIntPoint, TInlineAllocator<3>>& OutCells, bool bThroughWindows) const
 {
 	OutCells.Reset();
 	OutCells.Add(GetSightCell());
 	if (!Grid || bStepping || bDead || IsDragging() || IsBeingDragged())
 	{
-		return; // Only a soldier standing still on its cell can lean out.
+		return; // Only a soldier standing still on its cell can lean out or look out of a window.
+	}
+	// GDD §9.3: right behind a window, it looks out as if from the open cell just outside, over a wide arc. Facing
+	// doesn't matter, as for sight through a window from further back (sight has no facing cone).
+	if (bThroughWindows)
+	{
+		TArray<FWindowView, TInlineAllocator<4>> Views;
+		Grid->GetWindowViews(CurrentCell, GetSightHeight(), Views);
+		for (const FWindowView& View : Views)
+		{
+			if (View.Covers(OtherCell))
+			{
+				OutCells.AddUnique(View.ViewCell);
+			}
+		}
 	}
 	TArray<FWallPeek> Peeks;
 	Grid->GetWallPeeks(CurrentCell, GetActorRotation().Yaw, Peeks);

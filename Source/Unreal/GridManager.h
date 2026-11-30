@@ -86,6 +86,28 @@ struct FWallPeek
 	}
 };
 
+/** GDD §9.3: a soldier right behind a window looking out of it, as if from the open cell just outside. */
+struct FWindowView
+{
+	/** The window cell. */
+	FIntPoint WindowCell = FIntPoint::ZeroValue;
+	/** Where sight lines start: the open cell just outside the window (the window cell if that one has cover). */
+	FIntPoint ViewCell = FIntPoint::ZeroValue;
+	/** From the soldier towards the window (one step): straight out. */
+	FIntPoint Toward = FIntPoint::ZeroValue;
+	/** Tangent of UCoverData::WindowViewHalfAngle; negative = no sideways limit (90°). */
+	float MaxTan = -1.f;
+
+	/** Outside the window (beyond the wall's row) and within the half-angle of straight out, from the window cell. */
+	bool Covers(FIntPoint Cell) const
+	{
+		const FIntPoint Rel = Cell - WindowCell;
+		const int32 Out = Rel.X * Toward.X + Rel.Y * Toward.Y;
+		const int32 Side = FMath::Abs(Rel.X * Toward.Y - Rel.Y * Toward.X);
+		return Out >= 1 && (MaxTan < 0.f || Side <= Out * MaxTan + KINDA_SMALL_NUMBER);
+	}
+};
+
 /**
  * Owns the flat ground and the movement grid. One cell = CellSize cm (100 = 1 metre).
  * The actor's location is the centre of the grid; the ground mesh is sized to match the grid.
@@ -211,6 +233,12 @@ public:
 
 	/** Wall edges a soldier on Cell facing Yaw is leaning out past (usually none, at most two). */
 	void GetWallPeeks(FIntPoint Cell, float Yaw, TArray<FWallPeek>& OutPeeks) const;
+
+	/**
+	 * GDD §9.3: windows a soldier on Cell with its eyes at SightHeight (cm) looks out of: each orthogonally adjacent
+	 * window cell, if SightHeight is between its sill and top. None if UCoverData::WindowViewHalfAngle is 0.
+	 */
+	void GetWindowViews(FIntPoint Cell, float SightHeight, TArray<FWindowView, TInlineAllocator<4>>& OutViews) const;
 
 	/**
 	 * True if the cover on Cell + Side is a cover piece in its own right (for the HUD overlays): hay bales, low walls,
