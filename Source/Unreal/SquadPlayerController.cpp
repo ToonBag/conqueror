@@ -1,4 +1,6 @@
 #include "SquadPlayerController.h"
+
+#include "SquadMatchMenuWidget.h"
 #include "SquadGameState.h"
 
 #include "DeploymentZone.h"
@@ -197,6 +199,23 @@ void ASquadPlayerController::PlayerTick(float DeltaTime)
 		bCameraOnOwnSquad = true;
 	}
 
+	// GDD §13: while the in-match menu is up the battlefield takes no input; Esc steps back / closes it.
+	if (bMatchMenuOpen)
+	{
+		PruneSelection();
+		UpdatePendingMoves(DeltaTime);
+		if (WasInputKeyJustPressed(EKeys::Escape))
+		{
+			const ASquadHUD* SquadHUD = Cast<ASquadHUD>(GetHUD());
+			USquadMatchMenuWidget* Menu = SquadHUD ? SquadHUD->GetMatchMenu() : nullptr;
+			if (!Menu || !Menu->HandleEscape())
+			{
+				SetMatchMenuOpen(false);
+			}
+		}
+		return;
+	}
+
 	// Real (undilated) time: the camera keeps its speed when the debug menu slows or speeds up the game.
 	HandleCamera(FApp::GetDeltaTime());
 	PruneSelection();
@@ -295,6 +314,10 @@ void ASquadPlayerController::HandleKeys()
 		{
 			bLootMenuOpen = false;
 		}
+		else
+		{
+			SetMatchMenuOpen(true); // GDD §13: with nothing else to cancel, Esc opens the in-match menu.
+		}
 	}
 
 	if (WasInputKeyJustPressed(EKeys::C))
@@ -306,6 +329,26 @@ void ASquadPlayerController::HandleKeys()
 	{
 		IssueHoldFireToggle();
 	}
+}
+
+void ASquadPlayerController::SetMatchMenuOpen(bool bOpen)
+{
+	if (bOpen == bMatchMenuOpen)
+	{
+		return;
+	}
+	bMatchMenuOpen = bOpen;
+	if (bOpen)
+	{
+		// The menu covers the battlefield: drop anything half-done under it.
+		CloseContextMenu();
+		CancelCommand();
+		if (Grid)
+		{
+			Grid->SetHoveredCell(false);
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("Match menu %s."), bOpen ? TEXT("opened") : TEXT("closed"));
 }
 
 bool ASquadPlayerController::HandleLootMenuMouse()

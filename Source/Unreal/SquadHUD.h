@@ -32,6 +32,9 @@ class UNREAL_API ASquadHUD : public AHUD
 	GENERATED_BODY()
 
 public:
+	/** The in-match menu while it is open (else null). */
+	class USquadMatchMenuWidget* GetMatchMenu() const { return MatchMenuWidget; }
+
 	virtual void DrawHUD() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -193,6 +196,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<class USquadDeployWidget> DeployWidget;
+
+	/** GDD §13: show the in-match menu (Esc) while the controller has it open. */
+	void UpdateMatchMenu(ASquadPlayerController& PC);
+
+	UPROPERTY(Transient)
+	TObjectPtr<class USquadMatchMenuWidget> MatchMenuWidget;
 
 	/** GDD §13.4: the always-on UMG layer (squad bar, score bar, kill feed, notices). */
 	void UpdateHUDWidget(ASquadPlayerController& PC);
