@@ -528,7 +528,7 @@ bool ASquadPlayerController::GroundPointOnRay(const FVector& Origin, const FVect
 	{
 		return false;
 	}
-	const float T = (Grid->GetGridOrigin().Z - Origin.Z) / Dir.Z;
+	const float T = (Grid->GetActorLocation().Z - Origin.Z) / Dir.Z;
 	if (T <= 0.f)
 	{
 		return false;
