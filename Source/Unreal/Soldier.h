@@ -56,6 +56,8 @@ struct FHitChanceInfo
 	float DistanceMetres = 0.f;
 	bool bInRange = false;
 	bool bLineOfSight = true;
+	/** No line to fire along, but the shooter sees the target by peeking over a window sill from prone (GDD §9.3). */
+	bool bWindowPeekOnly = false;
 
 	// Projectile model (squad.Ballistics 1, GDD §16). FinalChance is then an estimate from sampled rounds.
 	bool bBallistic = false;
@@ -70,6 +72,12 @@ struct FHitChanceInfo
 	EHitPart AimPart = EHitPart::Chest;
 
 	bool CanFire() const { return bInRange && bLineOfSight; }
+
+	/** Why the shooter can't fire: "OUT OF RANGE", "CROUCH TO FIRE" (prone at a window, GDD §9.3) or "NO LINE OF SIGHT". */
+	const TCHAR* GetBlockedReason() const
+	{
+		return !bInRange ? TEXT("OUT OF RANGE") : (bWindowPeekOnly ? TEXT("CROUCH TO FIRE") : TEXT("NO LINE OF SIGHT"));
+	}
 
 	/** e.g. "65% -50 LOW WALL = 15%", "85% EXPOSED", "NO LINE OF SIGHT". */
 	FString Describe() const;
@@ -788,8 +796,30 @@ public:
 	/** Height (cm) this soldier sees from and is seen at, from its posture. Corpses lie flat. */
 	float GetSightHeight() const;
 
-	/** True if this soldier has line of sight to Target, accounting for both postures and cover heights. */
-	bool CanSee(const ASoldier* Target) const;
+	/** True if this soldier can see Target (GDD §9.3): both postures, cover heights, window peeks and concealment. */
+	bool CanSee(const ASoldier* Target) const { return CanSee(Target, true); }
+
+	/**
+	 * CanSee, optionally without this soldier's own look over a window sill (GDD §9.3): a soldier peeking out of a
+	 * window from prone sees out but can't fire, so shots are judged without it.
+	 */
+	bool CanSee(const ASoldier* Target, bool bUseOwnWindowPeek) const;
+
+	/**
+	 * GDD §9.3: true while the soldier lies prone (by choice: not injured or stunned), still on its cell, leaning on an
+	 * adjacent window: it lifts its head to the sill and looks out. OutWindowCell is the window's cell. Uses replicated
+	 * state only, so it holds on every machine.
+	 */
+	bool GetWindowPeek(FIntPoint& OutWindowCell) const;
+	UFUNCTION(BlueprintPure, Category = "Soldier|Vision")
+	bool IsPeekingThroughWindow() const { FIntPoint Cell; return GetWindowPeek(Cell); }
+
+	/** CanSee for tests and editor scripts (GDD §9.3). */
+	UFUNCTION(BlueprintPure, Category = "Soldier|Vision", meta = (DisplayName = "Can See Soldier"))
+	bool CanSeeSoldier(const ASoldier* Target) const { return CanSee(Target); }
+
+	/** Height (cm) the soldier looks out from: the window peek height while peeking out of a window, else GetSightHeight. */
+	float GetLookOutHeight() const;
 
 	/**
 	 * Cells this soldier's sight lines to/from a soldier on OtherCell can start at: its own sight cell, plus the

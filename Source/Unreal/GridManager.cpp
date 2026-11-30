@@ -606,6 +606,16 @@ bool AGridManager::HasLineOfSight(FIntPoint From, FIntPoint To, float FromHeight
 	});
 }
 
+bool AGridManager::DoesLineCrossCell(FIntPoint From, FIntPoint To, FIntPoint Cell) const
+{
+	if (Cell == From || Cell == To)
+	{
+		return false;
+	}
+	// The walk stops at the first "blocking" cell, so treating only Cell as blocking finds whether it is crossed.
+	return !IsGridLineClear(From, To, [Cell](FIntPoint C, double, double) { return C == Cell; });
+}
+
 bool AGridManager::IsBlastShielded(FIntPoint BlastCell, FIntPoint TargetCell, float TargetHeight) const
 {
 	if (BlastCell == TargetCell)

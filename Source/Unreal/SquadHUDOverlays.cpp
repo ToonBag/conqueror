@@ -411,7 +411,7 @@ void ASquadHUD::UpdateVisionFlashes(ASquadPlayerController& PC)
 			To = FMath::Max(To, Hi);
 		}
 		const FVector2D Apex = FVector2D(Grid->CellToWorld(Cell) + Soldier->GetCoverHugOffset());
-		AddVisionFan(*Grid, *Soldier, Apex, Yaw + From, FMath::Min(To - From, 359.f), 0.3f, Soldier->GetSightHeight(), TargetHeight, MaxSight, Now);
+		AddVisionFan(*Grid, *Soldier, Apex, Yaw + From, FMath::Min(To - From, 359.f), 0.3f, Soldier->GetLookOutHeight(), TargetHeight, MaxSight, Now);
 	}
 }
 

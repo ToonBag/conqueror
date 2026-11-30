@@ -239,9 +239,20 @@ void ASoldier::GetHitShapes(FBallisticShapes& OutShapes) const
 		// Up against the wall already (Hug); without it, a little way towards the wall.
 		PeekForward = Hug.IsNearlyZero() ? FVector(Peek.Toward.X, Peek.Toward.Y, 0.f).GetSafeNormal() * (Peek.bAlongWall ? 10.f : 20.f) : FVector::ZeroVector;
 	}
+	// Prone and peeking out of a window (GDD §9.3): the head is lifted to the sill, the body stays on the floor.
+	FIntPoint WindowCell;
+	const bool bWindowPeek = GetWindowPeek(WindowCell);
 	for (int32 i = 0; i < 6; ++i)
 	{
 		const FPartPose& P = Pose[i];
+		if (bWindowPeek && P.Part == EHitPart::Head)
+		{
+			const FIntPoint Side = WindowCell - CurrentCell;
+			const FVector TowardWindow = FVector(Side.X, Side.Y, 0.f).GetSafeNormal();
+			OutShapes.Add({ Base + TowardWindow * Data->BracedLeanForward + FVector(0.f, 0.f, Grid->GetCoverData()->WindowPeekSightHeight),
+				P.Radius, P.Part });
+			continue;
+		}
 		const float W = PeekWeight(P.Part);
 		OutShapes.Add({ Base + Forward * P.Forward + (PeekShift + PeekForward) * W + FVector(0.f, 0.f, P.Up), P.Radius, P.Part });
 	}

@@ -193,6 +193,15 @@ public:
 
 	const FGridCoverCell* GetCoverCell(FIntPoint Cell) const { return CoverCells.Find(Cell); }
 
+	/** Cover type on Cell (None if open), and whether it is flagged full height. For tests and editor scripts. */
+	UFUNCTION(BlueprintPure, Category = "Grid|Cover")
+	ECoverType GetCoverTypeAt(FIntPoint Cell, bool& bOutFullHeight) const
+	{
+		const FGridCoverCell* Cover = CoverCells.Find(Cell);
+		bOutFullHeight = Cover && Cover->bBlocksLineOfSight;
+		return Cover ? Cover->Type : ECoverType::None;
+	}
+
 	/** Every cell a cover object stands on (for the minimap). */
 	const TMap<FIntPoint, FGridCoverCell>& GetCoverCells() const { return CoverCells; }
 
@@ -282,6 +291,12 @@ private:
 	 * Exactly through a grid corner, it is blocked only if both cells beside the corner block.
 	 */
 	bool IsGridLineClear(FIntPoint From, FIntPoint To, TFunctionRef<bool(FIntPoint Cell, double TIn, double TOut)> Blocks) const;
+
+public:
+	/** True if the sight line between the two cell centres passes through Cell (the end cells never count). */
+	bool DoesLineCrossCell(FIntPoint From, FIntPoint To, FIntPoint Cell) const;
+
+private:
 
 	/** World position of the grid's minimum corner. */
 	FVector GetGridOrigin() const;
