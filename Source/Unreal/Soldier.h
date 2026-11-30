@@ -648,6 +648,16 @@ public:
 	bool IsCellAllowedNow(FIntPoint Cell) const;
 
 	/**
+	 * GDD §10.7: the move this soldier will start when the match begins, to a cell outside the DZ ordered during
+	 * pre-deployment. Held (and replicated to its player only) by the commanding player's controller. Works on the
+	 * server and on that player's client; false for bot squads and on other machines.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Soldier|Deployment")
+	bool GetPendingDeployMove(FIntPoint& OutCell) const;
+
+	bool HasPendingDeployMove() const { FIntPoint Unused; return GetPendingDeployMove(Unused); }
+
+	/**
 	 * Why this soldier can't place Kind on Wall right now, distance aside ("NO C4", "STUNNED", "BREACHED",
 	 * "REINFORCED", ...). Empty if it can. Wall may be null (reported as "NO WALL").
 	 */
@@ -1009,6 +1019,10 @@ private:
 	void UpdateStatusLabel();
 	void UpdateHoldFireLabel();
 	bool TryBeginNextStep();
+	/** Server, GDD §10.7: hold a move to Goal (outside the DZ) until the match begins. False if refused. */
+	bool QueueDeployMove(FIntPoint Goal, const TMap<const ASoldier*, FIntPoint>& GroupPlan);
+	/** The controller of the player commanding this soldier: on the server its owner's, on a client the local one's. */
+	class ASquadPlayerController* GetDeployMoveHolder() const;
 	/**
 	 * A new move order given mid-step (GDD §4.1): instead of finishing the step first, take the shortest way to Goal
 	 * from where the soldier is now — carry on, turn back, or head straight for the new route's first cell.

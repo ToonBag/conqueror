@@ -1,7 +1,9 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.82 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.83 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.83):** **Queued moves out of the DZ during pre-deployment** (§10.7). A move order to a cell outside your DZ while the phase runs is no longer refused: the server queues it and the soldier stays where it is. Its route and destination show as a pale dashed ghost line and square with the soldier number (to its own player only). A new order replaces it (a move inside the DZ, or another cell outside it); Stop cancels it. When the phase ends every soldier with a queued move sets off for it at once, as one group order (squad limit §4.3 applied). Bot squads still wait in the DZ.
 
 > **Changelog (v0.82):** **Map choice when queuing** (§3.1, §3.4.1). The PLAY tab has a **MAP** row above the mode cards: **Any map** (the default) or one map from the lobby service's map pool (Farmstead, Small House). Only the party leader picks, before searching; the queue bar shows the map being searched for. Matchmaking only puts parties together whose choices agree: the same map, or *Any map* with anything. When every party in a match took *Any map*, the map is random from the pool, as before. A specific map can mean a longer wait when few players are online. **Cover in packaged builds:** walls, low walls, hay, trees and props were missing in the packaged (cooked) game because their meshes are built when the level is edited and cooking leaves those pieces out; cover now builds its meshes when the match starts if they are missing (no gameplay change: cover cells were always registered). **Playtest server** (`Docs/Playtest.md`): the cloud VM now also runs the lobby service, and friends' `Join.bat` starts the game on the main menu signed in to it, so they party up and queue there; its matchmaking starts an Opens match with one player a side after 15 s (playtest setting only; §3.4.1's numbers are unchanged).
 
@@ -800,7 +802,8 @@ Every match opens with a pre-deployment phase. Both teams are locked in their De
 - A player who joins during the phase takes part normally; one who joins later starts in combat with whatever their squad has.
 
 **In the DZ during the phase.**
-- Soldiers can move, change stance and face anywhere inside their own DZ. A move to a cell outside it is refused (**DZ LOCKED**), and the DZ border pulses.
+- Soldiers can move, change stance and face anywhere inside their own DZ. No soldier steps out of it before the phase ends.
+- **Queued moves out of the DZ (v0.83).** A move order to a cell outside the DZ is **queued** instead of refused: the soldier stays put (a walk inside the DZ in progress stops at its next cell) and sets off for the cell the moment the phase ends. The squad limit (§4.3) is checked when the order is given, against where the squad-mates are heading (their own queued moves, or the other cells of the same group order); a cell too far is brought nearer, as in combat. The status line reads **MOVES AT START**. Only the player sees it: a pale dashed ghost route to an outlined square with the soldier number (no flowing dashes or blinking, since nothing is moving yet). A newer order replaces it: a move inside the DZ cancels it, another cell outside replaces it, and **Stop** cancels it. When the phase ends, every soldier with a queued move sets off together, as one group order (cohesion checked against the mates' queued cells). Bot squads (no player to queue for) still get **DZ LOCKED**. Networking: the server holds the queued moves on the commanding player's controller (`ASquadPlayerController::DeployMoves`, replicated to that player only, so the enemy never sees them); orders go through the usual `ServerSoldierOrder` path.
 - No firing, grenades, C4, building, dragging or medkits. Soldiers can't be harmed. Looting is limited to the supply hand-out below.
 - Vision and fog of war work as usual; with the DZs at opposite edges of the map, each team normally sees nothing of the other.
 - The match clock, VP capture and scoring don't run.

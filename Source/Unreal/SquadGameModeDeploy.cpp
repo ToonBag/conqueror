@@ -193,6 +193,14 @@ void ASquadGameMode::BeginCombat()
 	{
 		GS->SetPhase(EMatchPhase::Combat);
 	}
+	// GDD §10.7: the moves out of the DZ queued during pre-deployment start now (the DZ lock is off).
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (ASquadPlayerController* PC = Cast<ASquadPlayerController>(It->Get()))
+		{
+			PC->LaunchDeployMoves();
+		}
+	}
 	if (USquadMatchStats* Stats = GetWorld()->GetSubsystem<USquadMatchStats>())
 	{
 		Stats->OnMatchStarted(MatchSeed, NumSquadsPerTeam);
