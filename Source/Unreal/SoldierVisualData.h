@@ -169,6 +169,29 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Model")
 	FLinearColor CorpseTint = FLinearColor(0.35f, 0.35f, 0.35f);
 
+	/**
+	 * GDD §9.3: when the player's team loses sight of an enemy, a ghost of it stays at its last seen position and
+	 * pose for this long (s) before fading. Client-only cosmetic: the server decides sight.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vision|Ghost", meta = (ClampMin = "0"))
+	float EnemyGhostHoldTime = 1.f;
+
+	/** ...then fades out over this long (s). Hold 0 and fade 0 turn the ghost off. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vision|Ghost", meta = (ClampMin = "0"))
+	float EnemyGhostFadeTime = 0.5f;
+
+	/** Dithered opacity of the ghost (0..1). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vision|Ghost", meta = (ClampMin = "0", ClampMax = "1"))
+	float EnemyGhostOpacity = 0.55f;
+
+	/** Desaturated tint of the ghost (linear). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vision|Ghost")
+	FLinearColor EnemyGhostColor = FLinearColor(0.32f, 0.36f, 0.4f);
+
+	/** M_EnemyGhost: masked with dithered opacity (custom primitive data 0) and colour (1-3), skeletal-mesh ready. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vision|Ghost")
+	TSoftObjectPtr<class UMaterialInterface> EnemyGhostMaterial = TSoftObjectPtr<class UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Materials/M_EnemyGhost.M_EnemyGhost")));
+
 	USkeletalMesh* GetSoldierMesh(ESquadTeam Team) const { return Team == ESquadTeam::Allies ? AlliedMesh.Get() : AxisMesh.Get(); }
 	UStaticMesh* GetGrenadeMesh(ESquadTeam Team) const { return Team == ESquadTeam::Allies ? AlliedGrenadeMesh.Get() : AxisGrenadeMesh.Get(); }
 	const FTransform& GetGrenadeOffset(ESquadTeam Team) const { return Team == ESquadTeam::Allies ? AlliedGrenadeOffset : AxisGrenadeOffset; }
