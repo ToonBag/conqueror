@@ -121,6 +121,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Squad")
 	void OrderMoveSelected(FIntPoint Goal) { IssueMove(Goal); }
 
+	/**
+	 * GDD §13 stance keys, exactly as pressing X (Prone) or C (Crouched): the selection goes to Key's stance, or back to
+	 * Standing when every selected soldier able to change is already in it. Used by the key handling and by tests.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Squad")
+	void PressStanceKey(ESoldierStance Key) { IssueStanceToggle(Key); }
+
 	/** First selected soldier (lowest number), or nullptr. */
 	UFUNCTION(BlueprintPure, Category = "Squad")
 	ASoldier* GetSelectedSoldier() const;
@@ -660,7 +667,8 @@ private:
 	void IssueAttack(ASoldier* Target);
 	/** GDD §7: every selected soldier throws at Point, the spot on the ground under the cursor. */
 	void IssueGrenade(const FVector& Point);
-	void IssueStanceCycle();
+	/** GDD §13: X / C. See PressStanceKey. */
+	void IssueStanceToggle(ESoldierStance Key);
 	/** GDD §5.3 / §13: H toggles hold fire for the selection (all on unless every selected soldier already holds). */
 	void IssueHoldFireToggle();
 	void IssueDragToggle(ASoldier* Target);
