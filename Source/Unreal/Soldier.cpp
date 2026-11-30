@@ -1498,6 +1498,7 @@ void ASoldier::Tick(float DeltaSeconds)
 	if (!HasAuthority())
 	{
 		TickClient(DeltaSeconds);
+		TickMoveDebug(DeltaSeconds);
 		return;
 	}
 
@@ -1548,6 +1549,7 @@ void ASoldier::Tick(float DeltaSeconds)
 	UpdateMovement(DeltaSeconds);
 	UpdateFacing(DeltaSeconds);
 	UpdateWeaponSetup(DeltaSeconds);
+	TickMoveDebug(DeltaSeconds);
 	WriteNetState();
 }
 
@@ -1972,6 +1974,28 @@ void ASoldier::UpdateMovement(float DeltaSeconds)
 	if (StepDistance >= Distance)
 	{
 		SetActorLocation(FVector(Target.X, Target.Y, Location.Z));
+		// Chain straight into the next step with the distance left over, so a walking soldier never stands
+		// still for a tick at a cell centre (that tick read as a freeze at every tile, and briefly let
+		// UpdateFacing / UpdateAttack treat it as stopped).
+		const float Leftover = StepDistance - Distance;
+		if (Path.Num() > 0 && !Dragger && !bDead)
+		{
+			PreviousCell = CurrentCell;
+			bHasPreviousCell = true;
+			CurrentCell = StepCell;
+			bStepping = false;
+			if (TryBeginNextStep() && Leftover > KINDA_SMALL_NUMBER)
+			{
+				FVector Next = Grid->CellToWorld(StepCell) - GetActorLocation();
+				Next.Z = 0.f;
+				const float NextDistance = Next.Size();
+				if (NextDistance > KINDA_SMALL_NUMBER)
+				{
+					SetActorLocation(GetActorLocation() + Next / NextDistance * FMath::Min(Leftover, NextDistance - 1.f));
+				}
+			}
+			return;
+		}
 		PreviousCell = CurrentCell; // GDD §7: a throw steps back onto this cell.
 		bHasPreviousCell = true;
 		CurrentCell = StepCell;

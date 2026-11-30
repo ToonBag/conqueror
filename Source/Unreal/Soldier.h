@@ -975,6 +975,14 @@ private:
 	/** Cosmetics shared by server and client ticks (labels, move marker, rifle and grenade models). */
 	void TickCosmetics(float DeltaSeconds);
 
+	/** Debug (SoldierMoveTrace.cpp): squad.MoveTrace logs this soldier's position every frame on every world;
+	 *  squad.MoveTestShuttle walks the local player's first soldier back and forth from the client. */
+	void TickMoveDebug(float DeltaSeconds);
+	FVector MoveTraceLastLocation = FVector::ZeroVector;
+	float MoveTraceQuietTime = 0.f;
+	float MoveShuttleIdle = 0.f;
+	int32 MoveShuttleSign = 1;
+
 	/** Corpse look: grey body, labels and markers off (server on death, clients when bDead arrives). */
 	void ApplyDeathVisuals();
 
