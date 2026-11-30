@@ -12,6 +12,7 @@
   ./Scripts/CombatModeDemo.ps1                           # 40 rounds per hit-rate trial, 12 engagements per set-up
   ./Scripts/CombatModeDemo.ps1 -Rounds 100 -Reps 30      # bigger samples
   ./Scripts/CombatModeDemo.ps1 -Parts hitrate            # one part only
+  ./Scripts/CombatModeDemo.ps1 -Parts duel -Rounds 70 -Tuning "CoveredTargetAimErrorCm=30"   # cover against cover, trial values (2026-11-30 review)
   ./Scripts/CombatModeDemo.ps1 -Rounds 60 -Reps 40 -HitRateProcesses 4   # the 2026-11-23 review (240 rounds per cell)
 #>
 param(
@@ -22,6 +23,8 @@ param(
     [string]$Map = "/Game/Maps/Farmstead",
     [int]$BasePort = 17900,
     [int]$Seed = 4242,
+    [string]$Tuning = "",         # squad.TuningOverrides for this run (sweeps), e.g. "CoveredTargetAimErrorCm=40;BracedSpreadMultiplier=1"
+    [string]$Tag = "",            # added to the log names (sweeps)
     [string]$EngineRoot = "C:\Program Files\Epic Games\UE_5.8"
 )
 
@@ -37,11 +40,12 @@ $runs = foreach ($part in $Parts) { if ($part -eq "hitrate") { 1..$HitRateProces
 foreach ($part in $runs) {
     $cv = "-ini:Engine:[ConsoleVariables]:"
     $argv = @("`"$Project`"", $Map, "-server", "-port=$($BasePort + $i)", "-nullrhi", "-nosound", "-unattended", "-nosplash",
-        "-benchmark", "-fps=30", "-log", "-abslog=`"$(Join-Path $LogDir "DemoCombat_${part}_$i.log")`"",
-        "${cv}squad.SquadsPerTeam=1", "${cv}squad.MinPlayers=0", "${cv}squad.Bot=0", "${cv}squad.MatchSeed=$($Seed + $i)",
+        "-benchmark", "-fps=30", "-log", "-abslog=`"$(Join-Path $LogDir "DemoCombat_${part}${Tag}_$i.log")`"",
+        "${cv}squad.SquadsPerTeam=1", "${cv}squad.DeployTime=0", "${cv}squad.MinPlayers=0", "${cv}squad.Bot=0", "${cv}squad.MatchSeed=$($Seed + $i)",
         "-ExecCmds=`"squad.DemoCombat $part $Rounds $Reps quit`"")
+    if ($Tuning) { $argv += "`"${cv}squad.TuningOverrides=$Tuning`"" }
     $p = Start-Process $Editor -PassThru -WindowStyle Hidden -ArgumentList $argv
-    Write-Host "$part  pid $($p.Id)  log Saved/Logs/DemoCombat_${part}_$i.log"
+    Write-Host "$part  pid $($p.Id)  log Saved/Logs/DemoCombat_${part}${Tag}_$i.log"
     $procs += $p
     $i++
 }
