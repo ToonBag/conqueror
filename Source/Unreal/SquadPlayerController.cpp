@@ -297,9 +297,14 @@ void ASquadPlayerController::HandleKeys()
 		}
 	}
 
-	if (WasInputKeyJustPressed(EKeys::C))
+	// GDD §13: X toggles prone, C toggles crouch (each back to standing; the other key switches straight over).
+	if (WasInputKeyJustPressed(EKeys::X))
 	{
-		IssueStanceCycle();
+		IssueStanceToggle(ESoldierStance::Prone);
+	}
+	else if (WasInputKeyJustPressed(EKeys::C))
+	{
+		IssueStanceToggle(ESoldierStance::Crouched);
 	}
 
 	if (WasInputKeyJustPressed(EKeys::H))
@@ -1333,19 +1338,29 @@ bool ASquadPlayerController::HandleContextMenuMouse()
 	return false;
 }
 
-void ASquadPlayerController::IssueStanceCycle()
+void ASquadPlayerController::IssueStanceToggle(ESoldierStance Key)
 {
-	// Everyone selected moves to the same next stance, based on the first soldier able to change.
-	for (ASoldier* Leader : Selected)
+	// Everyone selected goes to Key's stance; only when all those able to change are already in it do they stand up.
+	bool bAnyAble = false;
+	bool bAllInKey = true;
+	for (const ASoldier* Soldier : Selected)
 	{
-		if (Leader->CanAct() && !Leader->IsInjured())
+		if (Soldier && Soldier->CanAct() && !Soldier->IsInjured() && !Soldier->IsDragging())
 		{
-			const ESoldierStance Next = Leader->GetNextStance();
-			for (ASoldier* Soldier : Selected)
-			{
-				Soldier->OrderStance(Next);
-			}
-			return;
+			bAnyAble = true;
+			bAllInKey &= Soldier->GetStance() == Key;
+		}
+	}
+	if (!bAnyAble)
+	{
+		return;
+	}
+	const ESoldierStance Target = bAllInKey ? ESoldierStance::Standing : Key;
+	for (ASoldier* Soldier : Selected)
+	{
+		if (Soldier && Soldier->GetStance() != Target)
+		{
+			Soldier->OrderStance(Target);
 		}
 	}
 }
