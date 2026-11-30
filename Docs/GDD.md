@@ -1,7 +1,9 @@
 # SQUAD COMMAND
 
 **World War II Real-Time Strategy — Game Design Document**
-Version 0.82 | Unreal Engine 5.8.4 | Steam Multiplayer
+Version 0.83 | Unreal Engine 5.8.4 | Steam Multiplayer
+
+> **Changelog (v0.83):** **Slower, less precise rifles** (§6, §16.3). Playtesters found the M1 Garand and Gewehr 43 fired too fast and hit too often. Both now fire **28 / 27 rounds/min** (2.1 / 2.2 s between aimed shots, was 40 / 38), take **0.8 s** to aim at a new target or after reloading (was 0.4 s), and have **20 mrad** spread with projectile combat (was 16; machine guns keep 16). The rifles stay equal (same aim time and spread, the same small fire-rate gap). In 40 + 40 bot matches calm shooters hit 22% instead of 31% of rounds at 15-30 m and 10% instead of 16% beyond 30 m; close in nearly every round still hits. Fewer rounds also mean less stress, so the overall hit rate stays about the same (29% against 27%), fights last a little longer and the two sides stay even (22-18). Review: `Docs/Balancing/2026-11-30_rifle_rof/`.
 
 > **Changelog (v0.82):** **Map choice when queuing** (§3.1, §3.4.1). The PLAY tab has a **MAP** row above the mode cards: **Any map** (the default) or one map from the lobby service's map pool (Farmstead, Small House). Only the party leader picks, before searching; the queue bar shows the map being searched for. Matchmaking only puts parties together whose choices agree: the same map, or *Any map* with anything. When every party in a match took *Any map*, the map is random from the pool, as before. A specific map can mean a longer wait when few players are online. **Cover in packaged builds:** walls, low walls, hay, trees and props were missing in the packaged (cooked) game because their meshes are built when the level is edited and cooking leaves those pieces out; cover now builds its meshes when the match starts if they are missing (no gameplay change: cover cells were always registered). **Playtest server** (`Docs/Playtest.md`): the cloud VM now also runs the lobby service, and friends' `Join.bat` starts the game on the main menu signed in to it, so they party up and queue there; its matchmaking starts an Opens match with one player a side after 15 s (playtest setting only; §3.4.1's numbers are unchanged).
 
@@ -411,14 +413,17 @@ _The M1 Garand and Gewehr 43 are designed to be broadly similar in performance, 
 
 | Stat                  | M1 Garand (Allied)      | Gewehr 43 (Axis)           |
 | --------------------- | ----------------------- | -------------------------- |
-| **Fire Rate**         | ~40 rounds/min          | ~38 rounds/min             |
+| **Fire Rate**         | 28 rounds/min (2.1 s)   | 27 rounds/min (2.2 s)      |
 | **Ammo Capacity**     | 8 rounds (en-bloc clip) | 10 rounds (detachable mag) |
 | **Short Range Acc.**  | 85%                     | 80%                        |
 | **Mid Range Acc.**    | 65%                     | 68%                        |
 | **Long Range Acc.**   | 35%                     | 42%                        |
 | **Short Range Supp.** | 60                      | 55                         |
-| **Aim Time**          | 0.4 seconds             | 0.4 seconds                |
+| **Aim Time**          | 0.8 seconds             | 0.8 seconds                |
 | **Reload Time**       | 2.5 seconds (base)      | 2.2 seconds (base)         |
+| **Spread (§16.3)**    | 20 mrad                 | 20 mrad                    |
+
+_Fire rate is the time between aimed shots at the same target (stretched by stress, §8.1). Aim time is waited before the first shot at a new target and after every reload (also stretched by stress). Spread is the projectile model's one-sigma error (§16.3); the range-band accuracies above apply only with hit-chance rolls (`squad.Ballistics 0`). v0.83 slowed and widened both rifles equally after playtesters found them too fast and too accurate (review `Docs/Balancing/2026-11-30_rifle_rof/`)._
 
 ### 6.1 Machine Guns
 
@@ -1163,7 +1168,7 @@ _The game's combat model since v0.67 (server cvar `squad.Ballistics`, default **
 ### 16.3 Spread
 
 - Each round leaves with a random angular error, normal in both directions. One-sigma spread = weapon spread × posture × stress × injury, plus recoil:
-  - Weapon: **16 mrad** for every rifle and machine gun for now (32 cm at 20 m).
+  - Weapon: **20 mrad** for the M1 Garand and Gewehr 43 (40 cm at 20 m, v0.83; was 16), **16 mrad** for the machine guns, 24 / 22 mrad for the Thompson / MP 40 (`UWeaponData::SpreadMrad`).
   - Posture: braced **×0.6**, crouched **×0.8**, prone **×0.7**, standing ×1.
   - Stress: × (1 / the tier's accuracy multiplier, §8.1): ×1 / ×1.05 / ×1.33 / ×2 from Calm to Shocked.
   - Injured: **×1.5**.
@@ -1183,7 +1188,7 @@ _The game's combat model since v0.67 (server cvar `squad.Ballistics`, default **
 
 ### 16.6 Open questions
 
-- Spread values per weapon (machine guns currently use the rifle value).
+- Spread values per weapon: the machine guns still use the old rifle value (16 mrad).
 - Injured-only stalemates (§11.2 review) happened more often than with rolls (6 of 20 test matches timed out, against 2 of 20). Bleed-out (v0.54) and the points victory on a time limit (v0.61) now end every match; prone soldiers behind cover are still hard to hit.
 - Whether soldiers should stay braced while being shot at, or duck on their own under heavy fire.
 - A prone shooter about 4 m from a low wall or window still has line of sight to a soldier braced behind it, but nothing of that soldier is exposed to its muzzle (the estimate shows 0%) and every round hits the wall. Automatic targeting skips such a target; an explicit attack order fires anyway. Decide whether line of sight should account for muzzle height, or the attack order should refuse ("NO CLEAR SHOT").
