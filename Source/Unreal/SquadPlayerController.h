@@ -217,6 +217,8 @@ public:
 	float GetMasterVolume() const { return MasterVolume; }
 	bool IsAudioMuted() const { return bAudioMuted; }
 	void SetMasterVolume(float Volume);
+	/** Re-reads the saved volume / mute (GameUserSettings.ini) and applies it: the settings panel calls this. */
+	void LoadAudioSettings();
 	void SetAudioMuted(bool bMuted);
 
 	UFUNCTION(BlueprintCallable, Category = "Squad|Tactical Map")
@@ -498,7 +500,6 @@ private:
 	float MasterVolume = 1.f;
 	bool bAudioMuted = false;
 	bool bVolumeDragging = false;
-	void LoadAudioSettings();
 	void SaveAudioSettings() const;
 	void ApplyAudioVolume() const;
 	/** The HUD's mute button and volume slider. True if it used the mouse this frame. */
