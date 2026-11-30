@@ -162,7 +162,7 @@ namespace
 
 	bool IsOpen(const AGridManager& Grid, FIntPoint C, const ASoldier* Ignore)
 	{
-		return Grid.IsInBounds(C) && Grid.IsCellFreeAsDestination(C, Ignore) && !Grid.GetCoverCell(C);
+		return Grid.IsInBounds(C) && Grid.IsCellFreeAsDestination(C, Ignore, true) && !Grid.GetCoverCell(C);
 	}
 
 	/** No cover on the four cells around C (so a soldier there leans on nothing). */

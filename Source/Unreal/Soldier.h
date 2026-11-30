@@ -940,6 +940,17 @@ public:
 	/** World offset of the body from the cell centre while leaning on cover: up against it (GDD §16.2). Zero otherwise. */
 	FVector GetCoverHugOffset() const;
 
+	/** World offset that keeps allies sharing a cell (GDD §10.2) apart inside it. Zero when alone or walking. */
+	UFUNCTION(BlueprintPure, Category = "Soldier")
+	FVector GetStackOffset() const;
+
+	/** Where the body stands relative to the actor: cover hug plus stack offset (model, click shape, hit spheres). */
+	FVector GetBodyOffset() const { return GetCoverHugOffset() + GetStackOffset(); }
+
+	/** Living allies standing still in this soldier's cell, this one included (GDD §10.2). */
+	UFUNCTION(BlueprintPure, Category = "Soldier")
+	int32 GetCellStackCount() const;
+
 	/** Posture to animate: crouched while braced, else GetEffectiveStance. */
 	ESoldierStance GetPostureStance() const;
 
@@ -968,6 +979,9 @@ protected:
 	/** Parent of the bean parts; posed to show stance and death. */
 	UPROPERTY(VisibleAnywhere, Category = "Soldier")
 	TObjectPtr<USceneComponent> BodyRoot;
+
+	/** BodyRoot's posed location before the stack offset (GDD §10.2) is added, so clicks find a stacked soldier. */
+	FVector BeanPoseLocation = FVector::ZeroVector;
 
 	UPROPERTY(VisibleAnywhere, Category = "Soldier")
 	TObjectPtr<UStaticMeshComponent> BeanBody;
@@ -1156,6 +1170,8 @@ private:
 	void OnShocked();
 	/** Cross-fire stress on squad-mates between this soldier and Target (GDD §8.2). */
 	void ApplyCrossfireStress(const ASoldier* Target);
+	/** Stress on this soldier and its cellmates for firing from a shared cell (GDD §8.2, stack sniping). */
+	void ApplyStackedFireStress();
 
 	/** 0..MaxStress (GDD §8). Server-owned. */
 	float Stress = 0.f;

@@ -137,6 +137,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Squad")
 	void OrderGrenadeSelected(FVector Point) { IssueGrenade(Point); }
 
+	/** Alt is held to aim a grenade (GDD §7): the HUD shows the throw range more strongly. */
+	bool IsAimingGrenade() const { return bGrenadeAimThisFrame || bGrenadeAimSent; }
+
 	/**
 	 * What a left click (bGrenade: Alt + left click) at this viewport position would target, as the mouse handling
 	 * resolves it: the square (and exact point) on the floor, through walls, cover and props, or the soldier under it.

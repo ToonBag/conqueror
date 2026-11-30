@@ -223,6 +223,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stress|Cross-fire", meta = (ClampMin = "0"))
 	float CrossfireStressPerShot = 2.5f;
 
+	/**
+	 * Provisional (GDD §8.2): stress per round fired from a cell shared with allies, added to the shooter and to every
+	 * ally in that cell, scaled by the weapon's StressScale. Discourages stacking to fire ("stack sniping").
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stress|Stacking", meta = (ClampMin = "0"))
+	float StackedFireStressPerShot = 10.f;
+
 	/** Provisional: friendly soldiers this close (metres) to the line of fire, between shooter and target, take cross-fire stress. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stress|Cross-fire", meta = (ClampMin = "0"))
 	float CrossfireRadius = 1.5f;

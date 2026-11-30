@@ -175,8 +175,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Grid")
 	bool IsInBounds(FIntPoint Cell) const;
 
-	/** True if a soldier (other than Ignore) is standing in or stepping into the cell. */
-	bool IsCellOccupied(FIntPoint Cell, const ASoldier* Ignore = nullptr) const;
+	/**
+	 * True if a soldier (other than Ignore) that blocks Ignore is standing in or stepping into the cell. Soldiers of
+	 * Ignore's own team don't block it (allies walk through and may share a cell, GDD §10.2) unless bAvoidAllies is
+	 * set; with no Ignore every soldier counts.
+	 */
+	bool IsCellOccupied(FIntPoint Cell, const ASoldier* Ignore = nullptr, bool bAvoidAllies = false) const;
 
 	/** True if a cover object (wall, hay bale, tree...) stands on the cell. */
 	bool IsCellBlockedByCover(FIntPoint Cell) const
@@ -185,16 +189,19 @@ public:
 		return Cover && !Cover->bPassable; // Rubble (GDD §9.4) gives cover but can be walked over.
 	}
 
-	/** In bounds, no cover object and no soldier (other than Ignore). */
-	bool IsCellPassable(FIntPoint Cell, const ASoldier* Ignore = nullptr) const;
+	/** In bounds, no cover object and no soldier blocking Ignore (see IsCellOccupied). */
+	bool IsCellPassable(FIntPoint Cell, const ASoldier* Ignore = nullptr, bool bAvoidAllies = false) const;
 
-	/** True if the cell is passable and not another soldier's destination. */
-	bool IsCellFreeAsDestination(FIntPoint Cell, const ASoldier* Ignore = nullptr) const;
+	/**
+	 * True if the cell is passable and not the destination of a soldier blocking Ignore. Player orders may stack
+	 * allies (default); cells picked automatically (bots, step-backs, fallbacks) pass bAvoidAllies to keep apart.
+	 */
+	bool IsCellFreeAsDestination(FIntPoint Cell, const ASoldier* Ignore = nullptr, bool bAvoidAllies = false) const;
 
 	/** 4-directional BFS path from Start to Goal (Start excluded, Goal included), routing around soldiers. */
 	bool FindPath(FIntPoint Start, FIntPoint Goal, const ASoldier* Mover, TArray<FIntPoint>& OutPath) const;
 
-	/** Nearest free cell to Desired (spiral search). */
+	/** Nearest free cell to Desired (spiral search), clear of allies too. */
 	bool FindNearestFreeCell(FIntPoint Desired, const ASoldier* Ignore, FIntPoint& OutCell) const;
 
 	// ---------------------------------------------------------------- Cover (GDD §9)

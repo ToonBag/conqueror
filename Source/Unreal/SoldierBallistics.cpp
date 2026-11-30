@@ -185,6 +185,99 @@ FVector ASoldier::GetCoverHugOffset() const
 	return Toward * Hug;
 }
 
+namespace
+{
+	/** Living allies standing still on Soldier's cell, Soldier included, in a fixed order every machine agrees on. */
+	void GetCellStack(const ASoldier& Soldier, const AGridManager& Grid, TArray<const ASoldier*, TInlineAllocator<4>>& Out)
+	{
+		Out.Reset();
+		for (const TWeakObjectPtr<ASoldier>& Weak : Grid.GetSoldiers())
+		{
+			const ASoldier* S = Weak.Get();
+			if (S && !S->IsDead() && S->Team == Soldier.Team && !S->IsMoving() && !S->IsBeingDragged()
+				&& S->GetCurrentCell() == Soldier.GetCurrentCell())
+			{
+				Out.Add(S);
+			}
+		}
+		Out.Sort([](const ASoldier& A, const ASoldier& B)
+		{
+			return A.SquadId != B.SquadId ? A.SquadId < B.SquadId : A.GetSquadNumber() < B.GetSquadNumber();
+		});
+	}
+}
+
+int32 ASoldier::GetCellStackCount() const
+{
+	if (!Grid || bDead)
+	{
+		return 0;
+	}
+	TArray<const ASoldier*, TInlineAllocator<4>> Stack;
+	GetCellStack(*this, *Grid, Stack);
+	return Stack.Num();
+}
+
+FVector ASoldier::GetStackOffset() const
+{
+	// Replicated state only (cell, moving, team, squad numbers), so every machine spreads the stack the same way.
+	if (!Grid || bDead || IsMoving() || IsBeingDragged())
+	{
+		return FVector::ZeroVector;
+	}
+	TArray<const ASoldier*, TInlineAllocator<4>> Stack;
+	GetCellStack(*this, *Grid, Stack);
+	const int32 Count = Stack.Num();
+	const int32 Index = Stack.IndexOfByKey(this);
+	if (Count < 2 || Index == INDEX_NONE)
+	{
+		return FVector::ZeroVector;
+	}
+	constexpr float MaxSpread = 80.f; // cm: keep everyone inside the 1 m cell.
+	const float Spacing = UBallisticsSubsystem::GetData()->StackedBodySpacing;
+	const FVector Hug = GetCoverHugOffset();
+	if (!Hug.IsNearlyZero())
+	{
+		// Up against cover: side by side along it.
+		const FVector Along = FVector(-Hug.Y, Hug.X, 0.f).GetSafeNormal();
+		const float Step = FMath::Min(Spacing, MaxSpread / (Count - 1));
+		return Along * ((Index - (Count - 1) * 0.5f) * Step);
+	}
+	// In the open: evenly round the cell centre (a pair stands corner to corner), neighbours Spacing apart.
+	const float Radius = FMath::Min(Spacing * 0.5f / FMath::Sin(PI / Count), MaxSpread * 0.5f);
+	const float Angle = UE_PI * 0.25f + UE_TWO_PI * Index / Count;
+	return FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Radius;
+}
+
+void ASoldier::ApplyStackedFireStress()
+{
+	// GDD §8.2: firing from a cell shared with allies stresses the shooter and everyone beside it (stack sniping).
+	const USoldierData* D = GetSoldierData();
+	if (!Grid || !D || D->StackedFireStressPerShot <= 0.f)
+	{
+		return;
+	}
+	TArray<ASoldier*, TInlineAllocator<4>> Mates;
+	for (const TWeakObjectPtr<ASoldier>& Weak : Grid->GetSoldiers())
+	{
+		ASoldier* S = Weak.Get();
+		if (S && S != this && !S->IsDead() && S->Team == Team && S->OccupiesCell(CurrentCell))
+		{
+			Mates.Add(S);
+		}
+	}
+	if (Mates.Num() == 0)
+	{
+		return;
+	}
+	const float Amount = D->StackedFireStressPerShot * GetWeaponData()->StressScale;
+	AddStress(Amount);
+	for (ASoldier* Mate : Mates)
+	{
+		Mate->AddStress(Amount);
+	}
+}
+
 void ASoldier::GetHitShapes(FBallisticShapes& OutShapes) const
 {
 	OutShapes.Reset();
@@ -194,7 +287,7 @@ void ASoldier::GetHitShapes(FBallisticShapes& OutShapes) const
 	}
 	const UBallisticsData* Data = UBallisticsSubsystem::GetData();
 	const FVector Hug = GetCoverHugOffset();
-	const FVector Base = GetActorLocation() + Hug;
+	const FVector Base = GetActorLocation() + Hug + GetStackOffset();
 	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
 
 	float CoverTop = 0.f;
@@ -261,7 +354,7 @@ void ASoldier::GetHitShapes(FBallisticShapes& OutShapes) const
 FVector ASoldier::GetBallisticMuzzle(const FVector& Toward) const
 {
 	const UBallisticsData* Data = UBallisticsSubsystem::GetData();
-	const FVector Base = GetActorLocation() + GetCoverHugOffset();
+	const FVector Base = GetActorLocation() + GetBodyOffset();
 	FVector Dir = (Toward - Base).GetSafeNormal2D();
 	if (Dir.IsNearlyZero())
 	{
@@ -459,6 +552,7 @@ void ASoldier::FireBallisticRound(ASoldier* Target, const FHitChanceInfo& Chance
 
 	Sim->FireRound(this, Target, Muzzle, Dir, Chance);
 	ApplyCrossfireStress(Target); // GDD §8.2: firing at an enemy still stresses its nearby squadmates.
+	ApplyStackedFireStress(); // GDD §8.2: firing from a cell shared with allies (stack sniping).
 }
 
 void ASoldier::OnBallisticRoundResolved(const FBallisticRound& Round, const FBallisticTrace& Hit)

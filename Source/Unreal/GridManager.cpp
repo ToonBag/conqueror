@@ -127,14 +127,21 @@ namespace
 	{
 		return Soldier == Ignore || (Ignore && Ignore->GetDraggedSoldier() == Soldier);
 	}
+
+	/** Soldier is in Mover's way: not ignored, alive, and an enemy unless allies are to be avoided too (GDD §10.2). */
+	bool BlocksMover(const ASoldier* Soldier, const ASoldier* Mover, bool bAvoidAllies)
+	{
+		return Soldier && !IsIgnored(Soldier, Mover) && Soldier->BlocksCells()
+			&& (bAvoidAllies || !Mover || Soldier->Team != Mover->Team);
+	}
 }
 
-bool AGridManager::IsCellOccupied(FIntPoint Cell, const ASoldier* Ignore) const
+bool AGridManager::IsCellOccupied(FIntPoint Cell, const ASoldier* Ignore, bool bAvoidAllies) const
 {
 	for (const TWeakObjectPtr<ASoldier>& Weak : Soldiers)
 	{
 		const ASoldier* Soldier = Weak.Get();
-		if (Soldier && !IsIgnored(Soldier, Ignore) && Soldier->OccupiesCell(Cell))
+		if (BlocksMover(Soldier, Ignore, bAvoidAllies) && Soldier->OccupiesCell(Cell))
 		{
 			return true;
 		}
@@ -142,21 +149,21 @@ bool AGridManager::IsCellOccupied(FIntPoint Cell, const ASoldier* Ignore) const
 	return false;
 }
 
-bool AGridManager::IsCellPassable(FIntPoint Cell, const ASoldier* Ignore) const
+bool AGridManager::IsCellPassable(FIntPoint Cell, const ASoldier* Ignore, bool bAvoidAllies) const
 {
-	return IsInBounds(Cell) && !IsCellBlockedByCover(Cell) && !IsCellOccupied(Cell, Ignore);
+	return IsInBounds(Cell) && !IsCellBlockedByCover(Cell) && !IsCellOccupied(Cell, Ignore, bAvoidAllies);
 }
 
-bool AGridManager::IsCellFreeAsDestination(FIntPoint Cell, const ASoldier* Ignore) const
+bool AGridManager::IsCellFreeAsDestination(FIntPoint Cell, const ASoldier* Ignore, bool bAvoidAllies) const
 {
-	if (!IsCellPassable(Cell, Ignore))
+	if (!IsCellPassable(Cell, Ignore, bAvoidAllies))
 	{
 		return false;
 	}
 	for (const TWeakObjectPtr<ASoldier>& Weak : Soldiers)
 	{
 		const ASoldier* Soldier = Weak.Get();
-		if (Soldier && !IsIgnored(Soldier, Ignore) && Soldier->BlocksCells() && Soldier->GetDestinationCell() == Cell)
+		if (BlocksMover(Soldier, Ignore, bAvoidAllies) && Soldier->GetDestinationCell() == Cell)
 		{
 			return false;
 		}
@@ -260,7 +267,7 @@ bool AGridManager::FindNearestFreeCell(FIntPoint Desired, const ASoldier* Ignore
 					continue;
 				}
 				const FIntPoint Candidate = Desired + FIntPoint(DX, DY);
-				if (IsCellFreeAsDestination(Candidate, Ignore))
+				if (IsCellFreeAsDestination(Candidate, Ignore, /*bAvoidAllies=*/true))
 				{
 					OutCell = Candidate;
 					return true;

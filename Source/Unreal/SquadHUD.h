@@ -276,6 +276,8 @@ private:
 	 * limits the move (the whole living squad is selected).
 	 */
 	void AddMoveRange(ASquadPlayerController& PC, TArray<struct FCanvasUVTri>& Tris);
+	/** Faint ring round each selected soldier at its grenade throw range (GDD §7, §13). */
+	void AddGrenadeRange(ASquadPlayerController& PC, TArray<struct FCanvasUVTri>& Tris);
 
 	/**
 	 * GDD §9.2 / §13: hovering a free cell next to cover with a soldier selected shows, round that cell, the arc of

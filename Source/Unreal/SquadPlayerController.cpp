@@ -1082,7 +1082,7 @@ bool ASquadPlayerController::FindFallbackCell(FIntPoint Slot, const ASoldier* So
 					continue;
 				}
 				const FIntPoint Candidate = Slot + FIntPoint(DX, DY);
-				if (!Reserved.Contains(Candidate) && Grid->IsCellFreeAsDestination(Candidate, Soldier))
+				if (!Reserved.Contains(Candidate) && Grid->IsCellFreeAsDestination(Candidate, Soldier, true))
 				{
 					OutCell = Candidate;
 					return true;

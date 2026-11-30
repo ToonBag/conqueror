@@ -25,6 +25,16 @@ namespace Overlays
 	constexpr float RangeRefreshInterval = 0.2f;
 	constexpr int32 RangeCircleSegments = 160;
 
+	// Grenade range (GDD §7, §13): faint amber dashes, a little stronger while Alt aims a throw.
+	const FLinearColor GrenadeRangeColor(1.f, 0.62f, 0.18f, 0.4f);
+	const FLinearColor GrenadeRangeAimColor(1.f, 0.62f, 0.18f, 0.75f);
+	constexpr float GrenadeRangeLineWidth = 2.4f;
+	constexpr int32 GrenadeRangeSegments = 72;
+
+	TAutoConsoleVariable<bool> CVarGrenadeRangeRing(
+		TEXT("squad.GrenadeRangeRing"), true,
+		TEXT("Draw the faint grenade throw range ring round the selected soldiers (GDD §7, §13)."));
+
 	// Cover preview (GDD §9.2): ring sectors round the hovered cell, one per adjacent piece of cover.
 	const FLinearColor CoverLeanColor(0.45f, 0.95f, 0.5f, 1.f);
 	const FLinearColor CoverBackColor(1.f, 0.78f, 0.3f, 1.f);
@@ -74,6 +84,7 @@ void ASquadHUD::DrawBattlefieldOverlays(ASquadPlayerController& PC)
 	TArray<FLinearColor> LabelColors;
 	AddVisionFlashes(PC, Tris);
 	AddMoveRange(PC, Tris);
+	AddGrenadeRange(PC, Tris);
 	AddCoverPreview(PC, Tris, Labels, LabelColors);
 
 	if (Tris.Num() > 0)
@@ -196,6 +207,43 @@ void ASquadHUD::AddMoveRange(ASquadPlayerController& PC, TArray<FCanvasUVTri>& T
 		if (ProjectGround(PC, E.Key, A) && ProjectGround(PC, E.Value, B))
 		{
 			AddSegment(Tris, A, B, W, RangeColor);
+		}
+	}
+}
+
+// ------------------------------------------------------------------------------------------------ Grenade range
+
+void ASquadHUD::AddGrenadeRange(ASquadPlayerController& PC, TArray<FCanvasUVTri>& Tris)
+{
+	using namespace Overlays;
+
+	// GDD §7, §13: a faint dashed ring at the maximum throw range, measured (like the throw) from the centre of the
+	// square the soldier stands on. Only the player's selected soldiers that could throw; stronger while Alt aims.
+	AGridManager* Grid = AGridManager::Find(this);
+	if (!Grid || !CVarGrenadeRangeRing.GetValueOnGameThread())
+	{
+		return;
+	}
+	const bool bAiming = PC.IsAimingGrenade();
+	const FLinearColor Color = bAiming ? GrenadeRangeAimColor : GrenadeRangeColor;
+	const float W = FMath::Max(1.f, GrenadeRangeLineWidth * LastScale);
+	for (const ASoldier* Soldier : PC.GetSelectedSoldiers())
+	{
+		if (!Soldier || Soldier->IsDead() || Soldier->IsDowned() || Soldier->GetGrenades() <= 0 || Soldier->Team != PC.PlayerTeam)
+		{
+			continue;
+		}
+		const FVector2D Centre(Grid->CellToWorld(Soldier->GetCurrentCell()));
+		const float Radius = Soldier->GetSoldierData()->GrenadeMaxThrowRange * Grid->CellSize;
+		for (int32 K = 0; K < GrenadeRangeSegments; K += 2) // Every other segment: dashed, unlike the move range.
+		{
+			const float A0 = 2.f * PI * K / GrenadeRangeSegments, A1 = 2.f * PI * (K + 1) / GrenadeRangeSegments;
+			FVector2D A, B;
+			if (ProjectGround(PC, Centre + Radius * FVector2D(FMath::Cos(A0), FMath::Sin(A0)), A)
+				&& ProjectGround(PC, Centre + Radius * FVector2D(FMath::Cos(A1), FMath::Sin(A1)), B))
+			{
+				AddSegment(Tris, A, B, W, Color);
+			}
 		}
 	}
 }
@@ -565,7 +613,7 @@ void ASquadHUD::DrawInjuryMarkers(ASquadPlayerController& PC)
 		}
 		// Above the (prone) soldier's name and status labels. Projected with the canvas so it lines up at any
 		// render size (screenshots, the editor viewport).
-		const FVector P3 = Canvas->Project(Soldier->GetActorLocation() + FVector(0.f, 0.f, 185.f), true);
+		const FVector P3 = Canvas->Project(Soldier->GetActorLocation() + Soldier->GetStackOffset() + FVector(0.f, 0.f, 185.f), true);
 		if (P3.Z <= 0.f)
 		{
 			continue; // Behind the camera.
@@ -682,7 +730,7 @@ void ASquadHUD::DrawSquadRanks(ASquadPlayerController& PC)
 		// own soldiers to make room, ASoldier::GetRankMarkLift). Selected soldiers' chevrons are gold, like the
 		// border of their squad-bar card.
 		// The label base sits under the top of the soldier model's helmet as seen from the steep camera: start higher.
-		const FVector HeadP = Canvas->Project(Soldier->GetActorLocation() + FVector(0.f, 0.f, Soldier->GetLabelBaseHeight() + 25.f), true);
+		const FVector HeadP = Canvas->Project(Soldier->GetActorLocation() + Soldier->GetStackOffset() + FVector(0.f, 0.f, Soldier->GetLabelBaseHeight() + 25.f), true);
 		if (HeadP.Z <= 0.f)
 		{
 			continue;

@@ -984,7 +984,7 @@ bool ASquadBot::TryFlank(FSoldierBrain& Brain, float BestChance)
 			{
 				continue; // Out of range, or so close that it's a charge.
 			}
-			if (Grid->GetCoverAgainst(TargetCell, Cell).Reduction > 0.f || !Grid->IsCellFreeAsDestination(Cell, S) || IsSlotTaken(Cell, S)
+			if (Grid->GetCoverAgainst(TargetCell, Cell).Reduction > 0.f || !Grid->IsCellFreeAsDestination(Cell, S, true) || IsSlotTaken(Cell, S)
 				|| !Grid->HasLineOfSight(Cell, TargetCell, EyeHeight, TargetHeight) || !S->IsCohesiveDestination(Cell))
 			{
 				continue;
@@ -1143,7 +1143,7 @@ bool ASquadBot::TryDodgeGrenade(ASoldier& Soldier)
 			for (int32 DX = -SearchRadius; DX <= SearchRadius; ++DX)
 			{
 				const FIntPoint Cell = From + FIntPoint(DX, DY);
-				if (FVector::Dist2D(Grid->CellToWorld(Cell), Landing) <= DangerRadius || !Grid->IsCellFreeAsDestination(Cell, &Soldier))
+				if (FVector::Dist2D(Grid->CellToWorld(Cell), Landing) <= DangerRadius || !Grid->IsCellFreeAsDestination(Cell, &Soldier, true))
 				{
 					continue;
 				}
@@ -1280,7 +1280,7 @@ bool ASquadBot::TrySeekCover(FSoldierBrain& Brain, FIntPoint ThreatCell)
 		for (int32 DX = -CoverSearchRadius; DX <= CoverSearchRadius; ++DX)
 		{
 			const FIntPoint Cell = From + FIntPoint(DX, DY);
-			if (Cell == From || !Grid->IsCellFreeAsDestination(Cell, S) || IsSlotTaken(Cell, S))
+			if (Cell == From || !Grid->IsCellFreeAsDestination(Cell, S, true) || IsSlotTaken(Cell, S))
 			{
 				continue;
 			}
@@ -1492,7 +1492,7 @@ bool ASquadBot::PickBoundCell(const FSoldierBrain& Brain, FIntPoint Goal, FIntPo
 				continue; // Mostly sideways or backwards.
 			}
 			const float Reduction = Grid->GetCoverAgainst(Cell, ThreatCell).Reduction;
-			if (Reduction <= 0.f || !Grid->IsCellFreeAsDestination(Cell, S) || IsSlotTaken(Cell, S) || !S->IsCohesiveDestination(Cell))
+			if (Reduction <= 0.f || !Grid->IsCellFreeAsDestination(Cell, S, true) || IsSlotTaken(Cell, S) || !S->IsCohesiveDestination(Cell))
 			{
 				continue;
 			}
@@ -1550,7 +1550,7 @@ bool ASquadBot::PickSlot(FSoldierBrain& Brain)
 	bool bFound = false;
 	for (const FIntPoint& Cell : VP->GetCells())
 	{
-		if (!Grid->IsCellFreeAsDestination(Cell, S) || IsSlotTaken(Cell, S))
+		if (!Grid->IsCellFreeAsDestination(Cell, S, true) || IsSlotTaken(Cell, S))
 		{
 			continue;
 		}

@@ -773,7 +773,7 @@ bool ASoldier::FindCohesiveDestination(FIntPoint Goal, const TMap<const ASoldier
 					continue;
 				}
 				const FIntPoint Cell = Goal + FIntPoint(DX, DY);
-				if (!Grid->IsCellFreeAsDestination(Cell, this) || !IsCohesiveDestination(Cell, GroupPlan))
+				if (!Grid->IsCellFreeAsDestination(Cell, this, true) || !IsCohesiveDestination(Cell, GroupPlan))
 				{
 					continue;
 				}
@@ -1074,7 +1074,7 @@ bool ASoldier::FindGrenadeStepBackCell(FIntPoint From, bool bHasPrevious, FIntPo
 	auto CanStepTo = [this, From, Target](FIntPoint C)
 	{
 		const FIntPoint D = C - From;
-		if (C == From || C == Target || FMath::Abs(D.X) > 1 || FMath::Abs(D.Y) > 1 || !Grid->IsCellFreeAsDestination(C, this))
+		if (C == From || C == Target || FMath::Abs(D.X) > 1 || FMath::Abs(D.Y) > 1 || !Grid->IsCellFreeAsDestination(C, this, true))
 		{
 			return false;
 		}
@@ -1658,13 +1658,23 @@ void ASoldier::TickCosmetics(float DeltaSeconds)
 			&& GetLeaningCoverType() == ECoverType::WallCorner;
 		// Leaning on cover: the whole model stands up against it (the hit spheres move the same way, GDD §16.2).
 		const float TargetShift = bPeekPose ? GetPeekSide() * VisualData->PeekSideShift : 0.f;
-		const FVector Hug = GetActorRotation().UnrotateVector(GetCoverHugOffset());
+		const FVector Hug = GetActorRotation().UnrotateVector(GetBodyOffset()); // Allies sharing the cell stand apart too.
 		const FVector ModelLocation = Model->GetRelativeLocation();
 		const FVector2D Target(Hug.X, Hug.Y + TargetShift);
 		if (!FVector2D(ModelLocation).Equals(Target, 0.1f))
 		{
 			const FVector2D Now = FMath::Vector2DInterpTo(FVector2D(ModelLocation), Target, DeltaSeconds, VisualData->PeekShiftSpeed);
 			Model->SetRelativeLocation(FVector(Now.X, Now.Y, ModelLocation.Z));
+		}
+	}
+	if (!IsRunningDedicatedServer())
+	{
+		// The click shape (the bean) follows a stacked soldier to its place in the shared cell (GDD §10.2).
+		const FVector StackLocal = GetActorRotation().UnrotateVector(GetStackOffset());
+		const FVector BeanTarget = BeanPoseLocation + FVector(StackLocal.X, StackLocal.Y, 0.f);
+		if (!BodyRoot->GetRelativeLocation().Equals(BeanTarget, 0.5f))
+		{
+			BodyRoot->SetRelativeLocation(BeanTarget);
 		}
 	}
 
@@ -2737,7 +2747,7 @@ bool ASoldier::ApproachPatient(ASoldier* Patient)
 		for (int32 DX = -Reach; DX <= Reach; ++DX)
 		{
 			const FIntPoint Cell = PatientCell + FIntPoint(DX, DY);
-			if (Grid->IsInBounds(Cell) && Grid->IsCellFreeAsDestination(Cell, this))
+			if (Grid->IsInBounds(Cell) && Grid->IsCellFreeAsDestination(Cell, this, true))
 			{
 				Candidates.Emplace(FVector2D::Distance(FVector2D(Cell), FVector2D(From)), Cell);
 			}
@@ -3569,6 +3579,7 @@ void ASoldier::FireAt(ASoldier* Target, const FHitChanceInfo& Chance)
 	Target->AddStress(Target->GetSoldierData()->StressPerIncomingShot * GetWeaponData()->StressScale * CoverFactor);
 	Target->UnderFireRemaining = UnderFireTime;
 	ApplyCrossfireStress(Target);
+	ApplyStackedFireStress(); // GDD §8.2: firing from a cell shared with allies.
 
 	if (bHit)
 	{
@@ -3814,6 +3825,7 @@ void ASoldier::ApplyPostureVisuals()
 		}
 	}
 
+	BeanPoseLocation = Location;
 	BodyRoot->SetRelativeLocationAndRotation(Location, Rotation);
 	BodyRoot->SetRelativeScale3D(Scale);
 

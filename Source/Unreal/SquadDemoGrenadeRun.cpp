@@ -56,7 +56,7 @@ namespace
 		for (int32 K = 1; K <= Length; ++K)
 		{
 			const FIntPoint C = Start + Dir * K;
-			if (!Grid.IsInBounds(C) || !Grid.IsCellFreeAsDestination(C, Soldier))
+			if (!Grid.IsInBounds(C) || !Grid.IsCellFreeAsDestination(C, Soldier, true))
 			{
 				return false;
 			}

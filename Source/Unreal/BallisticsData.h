@@ -119,6 +119,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Posture", meta = (Units = "cm"))
 	float CoverHugFacing = 15.f;
 
+	/**
+	 * Allies sharing a cell (GDD §10.2) stand this far apart inside it, side by side along their cover when leaning on
+	 * it, else round the cell centre (spread kept within 80 cm). Model, click shape and hit spheres all move.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Posture", meta = (Units = "cm"))
+	float StackedBodySpacing = 45.f;
+
 	/** Braced and reloading: the whole body drops this far, below the top of the cover. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Posture", meta = (Units = "cm"))
 	float DuckDrop = 45.f;

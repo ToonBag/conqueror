@@ -172,7 +172,7 @@ namespace
 
 	bool IsOpen(const AGridManager& Grid, FIntPoint C, const ASoldier* Ignore)
 	{
-		return Grid.IsInBounds(C) && Grid.IsCellFreeAsDestination(C, Ignore) && !Grid.GetCoverCell(C);
+		return Grid.IsInBounds(C) && Grid.IsCellFreeAsDestination(C, Ignore, true) && !Grid.GetCoverCell(C);
 	}
 
 	bool HasNoCoverAround(const AGridManager& Grid, FIntPoint C)
