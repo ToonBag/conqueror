@@ -73,7 +73,7 @@ namespace
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs CmdLobby(TEXT("squad.Lobby"),
-		TEXT("Lobby dev command: invite <name> | accept | decline | leave | kick <name> | queue <opens|ranked> [map|any] | cancel"),
+		TEXT("Lobby dev command: invite <name> | accept | decline | leave | kick <name> | queue <opens|ranked> [map|any] | map <map|any> | cancel"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			if (USquadLobbySubsystem* Lobby = FromWorld(World))
@@ -542,12 +542,13 @@ void USquadLobbySubsystem::RunCommand(const FString& Command)
 			}
 		}
 	}
-	else if (Verb == TEXT("queue"))
+	else if (Verb == TEXT("queue") || Verb == TEXT("map"))
 	{
-		// queue [opens|ranked] [map name, e.g. SmallHouse or "Small House"; any]
-		const FString ModeArg = Arg;
+		// queue [opens|ranked] [map]  /  map <map>   (map: e.g. SmallHouse or "Small House"; any). "map" only picks,
+		// like the PLAY tab's MAP buttons.
+		const int32 MapStart = Verb == TEXT("map") ? 1 : 2;
 		FString MapArg;
-		for (int32 i = 2; i < Words.Num(); ++i)
+		for (int32 i = MapStart; i < Words.Num(); ++i)
 		{
 			MapArg += Words[i];
 		}
@@ -556,14 +557,17 @@ void USquadLobbySubsystem::RunCommand(const FString& Command)
 			FString Found;
 			for (const FString& Path : MapPool)
 			{
-				if (FPackageName::GetShortName(Path).Equals(MapArg.Replace(TEXT(" "), TEXT("")), ESearchCase::IgnoreCase))
+				if (FPackageName::GetShortName(Path).Equals(MapArg, ESearchCase::IgnoreCase))
 				{
 					Found = Path;
 				}
 			}
 			SetSelectedMap(Found);
 		}
-		JoinQueue(ModeArg.IsEmpty() ? TEXT("opens") : ModeArg.ToLower());
+		if (Verb == TEXT("queue"))
+		{
+			JoinQueue(Arg.IsEmpty() ? TEXT("opens") : Arg.ToLower());
+		}
 	}
 	else if (Verb == TEXT("cancel")) { LeaveQueue(); }
 	else if (Verb == TEXT("wait")) { /* LobbyAuto pacing only. */ }

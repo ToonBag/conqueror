@@ -561,8 +561,10 @@ void USquadLobbyWidget::RebuildContent()
 	if (ActiveTab == ETab::Play || ActiveTab == ETab::Profile)
 	{
 		const FLobbyParty& P = L->GetParty();
-		Key += FString::Printf(TEXT("|%d|%d|%d|%s|%s|%s|%d"), static_cast<int32>(L->GetConnection()), L->IsLeader() ? 1 : 0, P.Members.Num(),
-			P.bQueued ? *P.QueueMode : TEXT("-"), *P.QueueState, *L->GetMe().Name, L->GetMe().Elo);
+		// Includes the map choice (selected and searched-for), so picking a map redraws the MAP row at once.
+		Key += FString::Printf(TEXT("|%d|%d|%d|%s|%s|%s|%d|%s|%s|%d"), static_cast<int32>(L->GetConnection()), L->IsLeader() ? 1 : 0, P.Members.Num(),
+			P.bQueued ? *P.QueueMode : TEXT("-"), *P.QueueState, *L->GetMe().Name, L->GetMe().Elo,
+			*L->GetSelectedMap(), *P.QueueMap, L->GetMapPool().Num());
 	}
 	if (Key == LastContentKey)
 	{
