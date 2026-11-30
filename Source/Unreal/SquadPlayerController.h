@@ -470,6 +470,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Squad|Debug")
 	void SetDebugMenuOpen(bool bOpen);
 
+	/** Tests: feeds a key press or release into this (local) controller's input as if the player did it, so mouse-button
+	 * logic (right click vs drag, command wheel) can be driven from editor Python. Does nothing in shipping builds. */
+	UFUNCTION(BlueprintCallable, Category = "Squad|Debug")
+	void DebugInputKey(FKey Key, bool bPressed);
+
 	const TArray<FDebugMenuRow>& GetDebugMenuRows() const { return DebugRows; }
 	EDebugClickTool GetDebugClickTool() const { return DebugClickTool; }
 	static FString GetDebugClickToolName(EDebugClickTool Tool);

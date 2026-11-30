@@ -550,3 +550,13 @@ void ASquadPlayerController::ServerDebugAction_Implementation(ESquadDebugAction 
 	}
 #endif
 }
+
+void ASquadPlayerController::DebugInputKey(FKey Key, bool bPressed)
+{
+#if !UE_BUILD_SHIPPING
+	if (IsLocalController() && Key.IsValid())
+	{
+		InputKey(FInputKeyEventArgs::CreateSimulated(Key, bPressed ? IE_Pressed : IE_Released, bPressed ? 1.f : 0.f));
+	}
+#endif
+}
