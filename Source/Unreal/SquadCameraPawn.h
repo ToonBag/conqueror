@@ -41,6 +41,14 @@ public:
 	void Pan(const FVector2D& Input, float DeltaSeconds);
 	void Rotate(float Input, float DeltaSeconds);
 	void Zoom(float WheelDelta);
+	/** GDD §13: right mouse held and dragged. Moves the camera so the ground follows the cursor (viewport pixels). */
+	void DragPan(const FVector2D& PixelDelta, const FVector2D& ViewportSize);
+	/** GDD §13: middle mouse held and dragged sideways turns the camera about the point it looks at. */
+	void DragRotate(float PixelDeltaX);
+
+	/** Degrees the camera turns per pixel of sideways mouse travel while the middle mouse is held. */
+	UPROPERTY(EditAnywhere, Category = "Camera")
+	float DragRotateDegreesPerPixel = 0.3f;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Camera")

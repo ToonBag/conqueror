@@ -15,6 +15,7 @@ class ABreachableWall;
 class ASoldier;
 class AGridManager;
 class ASquadHUD;
+class ASquadCameraPawn;
 class ASquadPlayerState;
 class ATacticalPlan;
 
@@ -37,10 +38,13 @@ class ATacticalPlan;
  *   Tab                          - open / close the loot & trade menu for the selected soldier (GDD §5.5);
  *                                  Esc also closes it. Clicks on the menu don't reach the map.
  *   WASD / arrows                - pan camera, Q/E rotate, mouse wheel zoom
+ *   Right mouse (hold + drag)    - drag the camera (the ground follows the cursor); a quick right click with
+ *                                  no drag is still a right click
+ *   Middle mouse (hold + drag)   - turn the camera
  *   M / minimap expand button    - open / close the tactical map (GDD §13.1); Esc also closes it. While it is
  *                                  open no click reaches the battlefield. CO / XO / planners draw on it with
  *                                  the chosen tool; right click erases a mark or cancels a stroke.
- *   Middle mouse (hold)          - command wheel at the cursor (battlefield, minimap or tactical map, GDD §13.2):
+ *   Left Ctrl (hold)             - command wheel at the cursor (battlefield, minimap or tactical map, GDD §13.2):
  *                                  let go over a slice to choose it, tap for a quick Ping. Spot / Ping for everyone,
  *                                  plan marks / Erase for planners, Request orders for non-CO / XO. Push / Hold / Route
  *                                  then follow the cursor until a left click places them; right click / Esc cancels.
@@ -237,7 +241,7 @@ public:
 	enum class ECommandMode : uint8
 	{
 		None,
-		/** Wheel open (middle mouse held). */
+		/** Wheel open (Left Ctrl held). */
 		Radial,
 		/** A Push / Hold / Route chosen from the wheel: the line follows the cursor until a left click places it. */
 		Drawing,
@@ -267,8 +271,8 @@ public:
 		int32 Hover = INDEX_NONE;
 		double OpenTime = 0.0;
 		/**
-		 * GDD §13.3: the Build sub-wheel, opened in place by the Build slice. It stays open once the middle mouse is let go:
-		 * left click (or press and release the middle mouse over) an entry to choose it; right click, Esc or a click in
+		 * GDD §13.3: the Build sub-wheel, opened in place by the Build slice. It stays open once Left Ctrl is let go:
+		 * left click (or press and release Left Ctrl over) an entry to choose it; right click, Esc or a click in
 		 * the centre closes it. BuildItems replace Items while it is open.
 		 */
 		bool bBuildMenu = false;
@@ -278,7 +282,7 @@ public:
 	/**
 	 * Tests / screenshots (console: squad.OpenWheel X Y [build]): open the command wheel centred on ScreenPosition for
 	 * the ground point WorldPoint. The Build sub-wheel stays open like the real one (left click a slice, right click / Esc
-	 * closes); the main wheel closes again unless the middle mouse is held.
+	 * closes); the main wheel closes again unless Left Ctrl is held.
 	 */
 	void OpenCommandWheelAt(FVector2D ScreenPosition, FVector2D WorldPoint, bool bBuildMenu);
 
@@ -529,6 +533,21 @@ private:
 	int32 LastNumberTapped = 0;
 	double LastNumberTapTime = 0.0;
 	void HandleCamera(float DeltaTime);
+	/**
+	 * GDD §13: right mouse held and moved past BoxSelectThreshold drags (pans) the camera; let go before that, it is a
+	 * right click (WasRightClicked, true for the one frame of the release). Middle mouse held turns the camera.
+	 */
+	void HandleCameraMouse(ASquadCameraPawn& Cam);
+	/** A right click this frame: the right button let go without having dragged the camera (GDD §13). */
+	bool WasRightClicked() const { return bRightClickedThisFrame; }
+	bool bRightHeld = false;
+	bool bRightDragging = false;
+	bool bRightClickedThisFrame = false;
+	FVector2D RightPressMouse = FVector2D::ZeroVector;
+	FVector2D LastCameraMouse = FVector2D::ZeroVector;
+	FVector2D GetViewportSize2D() const;
+	/** GDD §13.2: the key held for the command wheel. */
+	static inline const FKey CommandWheelKey = EKeys::LeftControl;
 	void HandleKeys();
 	void HandleMouse();
 
@@ -605,7 +624,7 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientBuildFeedback(const FString& Text, FVector2D World);
 
-	/** Middle mouse released this soon without choosing a slice: a quick Ping. */
+	/** Command wheel key released this soon without choosing a slice: a quick Ping. */
 	static constexpr double QuickTapTime = 0.25;
 	/** Spot snaps onto a visible enemy within this distance of the point (cm). */
 	static constexpr float SpotSnapDistance = 150.f;

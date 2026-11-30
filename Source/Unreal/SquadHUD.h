@@ -235,7 +235,7 @@ private:
 	 */
 	void DrawWorldPlan(ASquadPlayerController& PC);
 
-	/** GDD §13.2: the command wheel while middle mouse is held, and a hint while placing a line or erasing. */
+	/** GDD §13.2: the command wheel while Left Ctrl is held, and a hint while placing a line or erasing. */
 	void DrawCommandUI(ASquadPlayerController& PC);
 	/** GDD §13.3: the Build sub-wheel (drawn by DrawCommandUI while it is open). SquadHUDBuild.cpp. */
 	void DrawBuildWheel(ASquadPlayerController& PC);

@@ -359,7 +359,7 @@ bool ASquadPlayerController::HandleDebugMouse()
 	}
 	const FVector2D Mouse(MouseX, MouseY);
 	const bool bLeft = WasInputKeyJustPressed(EKeys::LeftMouseButton);
-	const bool bRight = WasInputKeyJustPressed(EKeys::RightMouseButton);
+	const bool bRight = WasRightClicked();
 
 	if (bDebugMenuOpen && SquadHUD->IsOverDebugMenu(Mouse))
 	{

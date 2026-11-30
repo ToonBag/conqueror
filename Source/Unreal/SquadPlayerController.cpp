@@ -346,7 +346,7 @@ bool ASquadPlayerController::HandleSquadBarMouse()
 	{
 		return false;
 	}
-	if (WasInputKeyJustPressed(EKeys::RightMouseButton))
+	if (WasRightClicked())
 	{
 		// Right click an injured soldier's card: the same context menu as on the battlefield.
 		if (ASoldier* Clicked = SquadHUD->GetSquadCardAt(Mouse))
@@ -577,7 +577,7 @@ void ASquadPlayerController::HandleMouse()
 	// over the other panels.
 	// The command wheel and what it starts (live drawing / erasing) come first: they own the mouse while active.
 	// Then the right-click context menu, which sits on top of the other panels.
-	if (WasInputKeyJustPressed(EKeys::MiddleMouseButton))
+	if (WasInputKeyJustPressed(CommandWheelKey))
 	{
 		CloseContextMenu(); // The command wheel replaces it.
 	}
@@ -675,7 +675,7 @@ void ASquadPlayerController::HandleMouse()
 	}
 
 	// Right click opens the context menu on an injured ally (GDD §13); it never moves soldiers.
-	if (WasInputKeyJustPressed(EKeys::RightMouseButton))
+	if (WasRightClicked())
 	{
 		ASoldier* Target = ClickedSoldier;
 		if (!Target && bValidCell && Grid)
@@ -1305,7 +1305,7 @@ bool ASquadPlayerController::HandleContextMenuMouse()
 	}
 	const FVector2D Mouse(MouseX, MouseY);
 	const bool bLeft = WasInputKeyJustPressed(EKeys::LeftMouseButton);
-	const bool bRight = WasInputKeyJustPressed(EKeys::RightMouseButton);
+	const bool bRight = WasRightClicked();
 	if (SquadHUD->IsOverContextMenu(Mouse))
 	{
 		if (bLeft)
@@ -1399,6 +1399,66 @@ void ASquadPlayerController::HandleCamera(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::MouseScrollUp))   { Wheel += 1.f; }
 	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { Wheel -= 1.f; }
 	Cam->Zoom(Wheel);
+
+	HandleCameraMouse(*Cam);
+}
+
+void ASquadPlayerController::HandleCameraMouse(ASquadCameraPawn& Cam)
+{
+	bRightClickedThisFrame = false;
+	float X = 0.f, Y = 0.f;
+	const bool bHaveMouse = GetMousePosition(X, Y);
+	const FVector2D Mouse(X, Y);
+	const FVector2D Delta = bHaveMouse ? Mouse - LastCameraMouse : FVector2D::ZeroVector;
+	if (bHaveMouse)
+	{
+		LastCameraMouse = Mouse;
+	}
+	// The tactical map covers the battlefield: no point moving the camera behind it, but clicks still count.
+	const bool bMoveCamera = !bTacticalMapOpen;
+
+	// ---- Right mouse: a click, or a held drag that pans the camera (GDD §13).
+	if (WasInputKeyJustPressed(EKeys::RightMouseButton))
+	{
+		bRightHeld = true;
+		bRightDragging = false;
+		RightPressMouse = Mouse;
+	}
+	if (bRightHeld)
+	{
+		if (!bRightDragging && bHaveMouse && FVector2D::Distance(Mouse, RightPressMouse) > BoxSelectThreshold)
+		{
+			bRightDragging = true;
+			if (bMoveCamera)
+			{
+				// Catch up the travel that decided it was a drag, so the ground stays under the cursor.
+				Cam.DragPan(Mouse - RightPressMouse - Delta, GetViewportSize2D());
+			}
+		}
+		if (bRightDragging && bMoveCamera)
+		{
+			Cam.DragPan(Delta, GetViewportSize2D());
+		}
+		if (!IsInputKeyDown(EKeys::RightMouseButton))
+		{
+			bRightClickedThisFrame = !bRightDragging;
+			bRightHeld = false;
+			bRightDragging = false;
+		}
+	}
+
+	// ---- Middle mouse held: sideways travel turns the camera (GDD §13).
+	if (IsInputKeyDown(EKeys::MiddleMouseButton) && bMoveCamera)
+	{
+		Cam.DragRotate(Delta.X);
+	}
+}
+
+FVector2D ASquadPlayerController::GetViewportSize2D() const
+{
+	int32 SizeX = 0, SizeY = 0;
+	GetViewportSize(SizeX, SizeY);
+	return FVector2D(SizeX, SizeY);
 }
 
 // ------------------------------------------------------------------------------------------------ Tactical map (GDD §13.1)
@@ -1457,7 +1517,7 @@ bool ASquadPlayerController::HandleTacticalMapMouse()
 	const FVector2D Mouse(MouseX, MouseY);
 	const bool bLeftDown = IsInputKeyDown(EKeys::LeftMouseButton);
 	const bool bLeftPressed = WasInputKeyJustPressed(EKeys::LeftMouseButton);
-	const bool bRightPressed = WasInputKeyJustPressed(EKeys::RightMouseButton);
+	const bool bRightPressed = WasRightClicked();
 
 	ASquadPlayerState* PS = GetSquadPlayerState();
 	const bool bCanPlan = PS && PS->CanPlan();
@@ -1693,10 +1753,10 @@ bool ASquadPlayerController::HandleCommandMouse()
 		return CommandMode != ECommandMode::None;
 	}
 	const FVector2D Mouse(MouseX, MouseY);
-	const bool bMidPressed = WasInputKeyJustPressed(EKeys::MiddleMouseButton);
-	const bool bMidDown = IsInputKeyDown(EKeys::MiddleMouseButton);
+	const bool bWheelKeyPressed = WasInputKeyJustPressed(CommandWheelKey);
+	const bool bWheelKeyDown = IsInputKeyDown(CommandWheelKey);
 	const bool bLeftPressed = WasInputKeyJustPressed(EKeys::LeftMouseButton);
-	const bool bRightPressed = WasInputKeyJustPressed(EKeys::RightMouseButton);
+	const bool bRightPressed = WasRightClicked();
 	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
 
 	// Planning rights taken away mid-stroke: drop the line / erase mode (the server would refuse them anyway).
@@ -1715,7 +1775,7 @@ bool ASquadPlayerController::HandleCommandMouse()
 	case ECommandMode::None:
 	{
 		FVector2D World;
-		if (bMidPressed && !PlanDraft.bActive && !bTacticalMapPanning && !bMinimapDragging && GetCursorWorld2D(World))
+		if (bWheelKeyPressed && !PlanDraft.bActive && !bTacticalMapPanning && !bMinimapDragging && GetCursorWorld2D(World))
 		{
 			Radial.ScreenCenter = Mouse;
 			Radial.WorldOrigin = World;
@@ -1731,15 +1791,15 @@ bool ASquadPlayerController::HandleCommandMouse()
 	{
 		if (Radial.bBuildMenu)
 		{
-			// GDD §13.3: the Build sub-wheel stays open after the middle mouse is let go. Left click (or a middle press
-			// and release) over an entry chooses it; in the centre it just closes; right click / Esc cancels.
+			// GDD §13.3: the Build sub-wheel stays open after the wheel key (Left Ctrl) is let go. Left click (or a Left
+			// Ctrl press and release) over an entry chooses it; in the centre it just closes; right click / Esc cancels.
 			Radial.BuildItems = GetBuildWheelItems(Radial.WorldOrigin);
 			Radial.Hover = SquadHUD->GetRadialItemAt(Radial.ScreenCenter, Mouse, Radial.BuildItems.Num());
 			if (bRightPressed)
 			{
 				CancelCommand();
 			}
-			else if (bLeftPressed || WasInputKeyJustReleased(EKeys::MiddleMouseButton))
+			else if (bLeftPressed || WasInputKeyJustReleased(CommandWheelKey))
 			{
 				const FVector2D Origin = Radial.WorldOrigin;
 				const bool bValid = Radial.BuildItems.IsValidIndex(Radial.Hover);
@@ -1764,7 +1824,14 @@ bool ASquadPlayerController::HandleCommandMouse()
 		{
 			CancelCommand();
 		}
-		else if (!bMidDown || bLeftPressed)
+		else if (bLeftPressed && Radial.Hover == INDEX_NONE)
+		{
+			// GDD §5.4 / §13.2: Ctrl + Left click with the cursor still in the wheel's centre is not a wheel choice:
+			// the wheel closes and the click goes on to the map (Ctrl + Left click drags a downed ally).
+			CancelCommand();
+			return false;
+		}
+		else if (!bWheelKeyDown || bLeftPressed)
 		{
 			// Let go over a slice (or click one) to choose it; a quick tap without choosing is a Ping.
 			const int32 Hover = Radial.Hover;
@@ -1792,7 +1859,7 @@ bool ASquadPlayerController::HandleCommandMouse()
 			}
 			CommandDraft.End = World;
 		}
-		if (bRightPressed || bMidPressed)
+		if (bRightPressed || bWheelKeyPressed)
 		{
 			CancelCommand();
 		}
@@ -1805,7 +1872,7 @@ bool ASquadPlayerController::HandleCommandMouse()
 	}
 	case ECommandMode::Erasing:
 	{
-		if (bRightPressed || bMidPressed)
+		if (bRightPressed || bWheelKeyPressed)
 		{
 			CancelCommand();
 		}
