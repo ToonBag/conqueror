@@ -204,7 +204,9 @@ void ASquadPlayerController::PlayerTick(float DeltaTime)
 	RefreshContextMenu();
 	RebuildDebugMenu();
 	HandleKeys();
+	bGrenadeAimThisFrame = false;
 	HandleMouse();
+	UpdateGrenadeAimFacing();
 }
 
 void ASquadPlayerController::HandleKeys()
@@ -641,6 +643,12 @@ void ASquadPlayerController::HandleMouse()
 	const FIntPoint GrenadeCell = CursorTarget.GrenadeCell;
 	const bool bValidGrenadeCell = CursorTarget.bValidGrenadeCell;
 	const bool bGrenadeModifier = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
+	if (bGrenadeModifier && bValidGrenadeCell)
+	{
+		bGrenadeAimThisFrame = true; // UpdateGrenadeAimFacing turns the selection to it.
+		GrenadeAimPointThisFrame = GrenadePoint;
+		GrenadeAimCellThisFrame = GrenadeCell;
+	}
 	if (Grid)
 	{
 		// Alt held (grenade): highlight the cell the grenade would land in.
@@ -1110,6 +1118,75 @@ void ASquadPlayerController::IssueGrenade(const FVector& Point)
 	{
 		Soldier->ThrowGrenadeAtPoint(Point);
 	}
+}
+
+void ASquadPlayerController::UpdateGrenadeAimFacing()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+	// Alt released (or the cursor left the map): every soldier that was turned stops aiming.
+	if (!bGrenadeAimThisFrame)
+	{
+		if (bGrenadeAimSent)
+		{
+			for (const TWeakObjectPtr<ASoldier>& Weak : GrenadeAimSoldiers)
+			{
+				if (ASoldier* Soldier = Weak.Get(); Soldier && !Soldier->IsDead())
+				{
+					Soldier->StopGrenadeAim();
+				}
+			}
+			GrenadeAimSoldiers.Reset();
+			bGrenadeAimSent = false;
+		}
+		return;
+	}
+
+	// Soldiers taken out of the selection stop aiming; ones added to it start.
+	bool bSelectionChanged = false;
+	for (int32 I = GrenadeAimSoldiers.Num() - 1; I >= 0; --I)
+	{
+		ASoldier* Soldier = GrenadeAimSoldiers[I].Get();
+		if (!Soldier || !Selected.Contains(Soldier))
+		{
+			if (Soldier && !Soldier->IsDead())
+			{
+				Soldier->StopGrenadeAim();
+			}
+			GrenadeAimSoldiers.RemoveAt(I);
+			bSelectionChanged = true;
+		}
+	}
+	for (ASoldier* Soldier : Selected)
+	{
+		if (Soldier && !GrenadeAimSoldiers.Contains(Soldier))
+		{
+			bSelectionChanged = true;
+		}
+	}
+
+	// GDD §13: only a new cell (or selection) is sent, and no more often than every GrenadeAimSendInterval:
+	// sweeping the cursor sends a few orders, holding it still sends none.
+	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	const bool bNewCell = !bGrenadeAimSent || GrenadeAimCellThisFrame != GrenadeAimSentCell;
+	if (!(bNewCell || bSelectionChanged) || Now - GrenadeAimSentTime < GrenadeAimSendInterval)
+	{
+		return;
+	}
+	GrenadeAimSoldiers.Reset();
+	for (ASoldier* Soldier : Selected)
+	{
+		if (Soldier && !Soldier->IsDead())
+		{
+			Soldier->AimGrenadeAt(GrenadeAimPointThisFrame);
+			GrenadeAimSoldiers.Add(Soldier);
+		}
+	}
+	bGrenadeAimSent = true;
+	GrenadeAimSentCell = GrenadeAimCellThisFrame;
+	GrenadeAimSentTime = Now;
 }
 
 void ASquadPlayerController::IssueDragToggle(ASoldier* Target)
