@@ -120,6 +120,21 @@ public:
 	float WindowViewHalfAngle = 80.f;
 
 	/**
+	 * GDD §9.3: a soldier lying prone against a window lifts its head to the sill and looks out from this height (cm),
+	 * for sight lines through that window only. Must clear WindowSillHeight.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Line of Sight", meta = (ClampMin = "0", Units = "cm"))
+	float WindowPeekSightHeight = 100.f;
+
+	/**
+	 * GDD §9.3: a soldier peeking out of a window from prone (just its eyes over the sill, in the shadow of the room)
+	 * is concealed: enemies spot it only within this range (metres, cell centre to cell centre), while it sees out to
+	 * the full sight range. 0 = no concealment.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Line of Sight", meta = (ClampMin = "0", Units = "m"))
+	float WindowPeekConcealedRange = 10.f;
+
+	/**
 	 * Trees block sight like a full wall. Off by default (GDD §9.3, v0.70): a soldier leaning on a tree peers round
 	 * it, so nobody can hide behind one; the trunk still gives cover against fire from in front.
 	 */

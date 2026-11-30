@@ -860,7 +860,7 @@ bool ASoldier::OrderAttack(ASoldier* Target)
 	const FHitChanceInfo Chance = GetHitChanceAgainst(Target);
 	if (!Chance.CanFire())
 	{
-		ShowMessage(Chance.bInRange ? TEXT("NO LINE OF SIGHT") : TEXT("OUT OF RANGE"));
+		ShowMessage(Chance.GetBlockedReason());
 		return false;
 	}
 
@@ -2950,7 +2950,7 @@ void ASoldier::UpdateAttack(float DeltaSeconds)
 	{
 		if (!bAutoTarget) // An automatic target just drops out of sight; only explicit orders report why.
 		{
-			ShowMessage(Chance.bInRange ? TEXT("NO LINE OF SIGHT") : TEXT("OUT OF RANGE"));
+			ShowMessage(Chance.GetBlockedReason());
 		}
 		ClearAttack();
 		return;
@@ -3000,7 +3000,7 @@ FString FHitChanceInfo::Describe() const
 	}
 	if (!bLineOfSight)
 	{
-		return TEXT("NO LINE OF SIGHT");
+		return GetBlockedReason();
 	}
 	const TCHAR* StressTag = StressAccuracyMultiplier < 1.f ? TEXT(" (STRESSED)") : TEXT("");
 	if (bBallistic)
@@ -3043,7 +3043,9 @@ FHitChanceInfo ASoldier::GetHitChanceAgainst(const ASoldier* Target) const
 	// GDD §9: cover is judged on grid cells. A soldier can only shoot what it can see (§9.3).
 	const FIntPoint From = CurrentCell;
 	const FIntPoint To = Target->GetCurrentCell();
-	Info.bLineOfSight = CanSee(Target);
+	// A soldier peeking out of a window from prone sees out over the sill but can't fire from there: crouch to fire.
+	Info.bLineOfSight = CanSee(Target, false);
+	Info.bWindowPeekOnly = !Info.bLineOfSight && CanSee(Target, true);
 
 	// The target leans on cover it faces; cover at its back counts for less (§9.2).
 	const FCoverResult Cover = Grid->GetCoverAgainst(To, From, TOptional<float>(Target->GetActorRotation().Yaw));
@@ -3081,7 +3083,35 @@ float ASoldier::GetSightHeight() const
 	return Data->GetSightHeight(bDead ? ESoldierStance::Prone : GetEffectiveStance());
 }
 
-bool ASoldier::CanSee(const ASoldier* Target) const
+bool ASoldier::GetWindowPeek(FIntPoint& OutWindowCell) const
+{
+	// Only a soldier lying down by choice, still on its cell: crawling Injured and knocked-flat Stunned soldiers don't.
+	if (!Grid || bDead || bStepping || bInjured || StunRemaining > 0.f || IsDragging() || IsBeingDragged()
+		|| Stance != ESoldierStance::Prone)
+	{
+		return false;
+	}
+	const float Yaw = GetActorRotation().Yaw;
+	FIntPoint Side;
+	if (!Grid->FindCoverToLeanOn(CurrentCell, Yaw, Side) || !Grid->IsLeaningToward(Side, Yaw))
+	{
+		return false;
+	}
+	const FGridCoverCell* Cover = Grid->GetCoverCell(CurrentCell + Side);
+	if (!Cover || Cover->Type != ECoverType::Window || Cover->bBlocksLineOfSight)
+	{
+		return false;
+	}
+	OutWindowCell = CurrentCell + Side;
+	return true;
+}
+
+float ASoldier::GetLookOutHeight() const
+{
+	return IsPeekingThroughWindow() ? Grid->GetCoverData()->WindowPeekSightHeight : GetSightHeight();
+}
+
+bool ASoldier::CanSee(const ASoldier* Target, bool bUseOwnWindowPeek) const
 {
 	if (!Target || Target == this)
 	{
@@ -3091,17 +3121,37 @@ bool ASoldier::CanSee(const ASoldier* Target) const
 	{
 		return true;
 	}
+	const UCoverData* Data = Grid->GetCoverData();
 	const FIntPoint MyCell = GetSightCell();
 	const FIntPoint TheirCell = Target->GetSightCell();
+	const float Distance = FVector2D(MyCell - TheirCell).Size();
 	// GDD §9.3: no one sees further than the maximum sight range (symmetrical, measured between sight cells).
-	const float MaxSight = Grid->GetCoverData()->MaxSightRange;
-	if (MaxSight > 0.f && FVector2D(MyCell - TheirCell).Size() > MaxSight)
+	const float MaxSight = Data->MaxSightRange;
+	if (MaxSight > 0.f && Distance > MaxSight)
+	{
+		return false;
+	}
+	// GDD §9.3: a soldier peeking out of a window from prone is concealed, spotted only from close by, while it sees
+	// out to the full range. The one exception to symmetrical sight.
+	FIntPoint TheirWindow;
+	const bool bTheyPeek = Target->GetWindowPeek(TheirWindow);
+	if (bTheyPeek && Data->WindowPeekConcealedRange > 0.f && Distance > Data->WindowPeekConcealedRange)
 	{
 		return false;
 	}
 	const float MyHeight = GetSightHeight();
 	const float TheirHeight = Target->GetSightHeight();
 	if (Grid->HasLineOfSight(MyCell, TheirCell, MyHeight, TheirHeight))
+	{
+		return true;
+	}
+
+	// GDD §9.3: a prone soldier against a window looks over its sill, for lines out through that window.
+	FIntPoint MyWindow;
+	const bool bIPeek = bUseOwnWindowPeek && GetWindowPeek(MyWindow) && Grid->DoesLineCrossCell(MyCell, TheirCell, MyWindow);
+	const bool bTheyPeekHere = bTheyPeek && Grid->DoesLineCrossCell(MyCell, TheirCell, TheirWindow);
+	if ((bIPeek || bTheyPeekHere) && Grid->HasLineOfSight(MyCell, TheirCell,
+		bIPeek ? Data->WindowPeekSightHeight : MyHeight, bTheyPeekHere ? Data->WindowPeekSightHeight : TheirHeight))
 	{
 		return true;
 	}
