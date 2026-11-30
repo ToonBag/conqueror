@@ -196,7 +196,9 @@ enum class ESoldierOrderType : uint8
 	StopDrag,
 	Medkit,
 	CancelMedkit,
-	CancelBuild
+	CancelBuild,
+	/** Alt held (GDD §7, §13): Param 1 = face Point while aiming a grenade, 0 = Alt released. */
+	AimGrenade
 };
 
 USTRUCT()
@@ -555,6 +557,16 @@ public:
 	/** GDD §7: a player's throw order refused as out of reach (too far, or blocked by walls) turns the soldier to
 	 *  look at the cell, walking on, so it keeps facing where the player keeps clicking. Server only; bots don't use it. */
 	void FaceRefusedThrow(const FVector& Target);
+
+	/** GDD §7, §13: while the player holds Alt to aim a grenade, the soldier turns to face the aimed point and keeps
+	 *  facing it (ahead of its attack target, so firing pauses) until StopGrenadeAim. The player's controller sends
+	 *  it only when the aimed cell changes. Refused while it can't act, is injured, dragging, or deployment-locked. */
+	bool AimGrenadeAt(const FVector& Point);
+	/** Alt released: the aim facing ends; a soldier standing still with no target keeps looking that way. */
+	void StopGrenadeAim();
+	/** True while a grenade aim (Alt held) turns this soldier. Server only. */
+	UFUNCTION(BlueprintPure, Category = "Soldier|Testing")
+	bool IsAimingGrenade() const { return bGrenadeAim && CanAct() && !bInjured; }
 
 	/** Wind-up or follow-through of a throw: hands busy with the grenade, firing paused, facing the throw. */
 	bool IsBusyThrowing() const { return IsThrowingGrenade() || GrenadeFollowThroughRemaining > 0.f; }
@@ -1092,6 +1104,9 @@ private:
 
 	// Facing
 	bool bHasFacingOrder = false;
+	/** AimGrenadeAt: the player holds Alt; the soldier faces GrenadeAimPoint (UpdateFacing). */
+	bool bGrenadeAim = false;
+	FVector GrenadeAimPoint = FVector::ZeroVector;
 
 	/** Set while a debug-menu injure / stun / kill runs, so it gets through squad.GodMode. */
 	bool bDebugIgnoreGodMode = false;

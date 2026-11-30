@@ -29,6 +29,7 @@ class ATacticalPlan;
  *                                  elsewhere or Esc closes it. Right click never moves soldiers.
  *   Shift + Left click ground    - face that direction
  *   Shift + Left click enemy     - explicit attack (every selected soldier)
+ *   Alt held                     - every selected soldier turns to face the grenade aim point
  *   Alt + Left click             - every selected soldier throws a grenade at that cell
  *   Hover enemy                  - shows each selected soldier's hit chance against it, cover included
  *   Ctrl + Left click ally       - start dragging a downed (stunned/injured/dead) ally within 1 m,
@@ -494,6 +495,16 @@ private:
 	/** Server RPC calls waiting for PlayerTick (CallServer). */
 	TArray<TFunction<void()>> PendingServerCalls;
 
+	// Grenade aim facing (UpdateGrenadeAimFacing). HandleMouse fills the frame's aim; the rest is what was sent.
+	bool bGrenadeAimThisFrame = false;
+	FVector GrenadeAimPointThisFrame = FVector::ZeroVector;
+	FIntPoint GrenadeAimCellThisFrame = FIntPoint::ZeroValue;
+	bool bGrenadeAimSent = false;
+	FIntPoint GrenadeAimSentCell = FIntPoint::ZeroValue;
+	double GrenadeAimSentTime = -1000.0;
+	TArray<TWeakObjectPtr<ASoldier>> GrenadeAimSoldiers;
+	static constexpr double GrenadeAimSendInterval = 0.1;
+
 	// Audio settings (SquadPlayerControllerAudio.cpp).
 	float MasterVolume = 1.f;
 	bool bAudioMuted = false;
@@ -631,6 +642,10 @@ private:
 	void IssueAttack(ASoldier* Target);
 	/** GDD §7: every selected soldier throws at Point, the spot on the ground under the cursor. */
 	void IssueGrenade(const FVector& Point);
+	/** GDD §7, §13: while Alt is held the selected soldiers turn to face the aimed point. Called each PlayerTick
+	 *  after HandleMouse; sends an AimGrenade order only when the aimed cell or the selection changes (at most
+	 *  every GrenadeAimSendInterval), and a release when Alt goes up. */
+	void UpdateGrenadeAimFacing();
 	void IssueStanceCycle();
 	/** GDD §5.3 / §13: H toggles hold fire for the selection (all on unless every selected soldier already holds). */
 	void IssueHoldFireToggle();

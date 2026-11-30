@@ -993,6 +993,53 @@ void ASoldier::FaceRefusedThrow(const FVector& Target)
 	bHasFacingOrder = true;
 }
 
+bool ASoldier::AimGrenadeAt(const FVector& Point)
+{
+	if (!HasAuthority())
+	{
+		return CanAct() && !bInjured && ForwardOrder(ESoldierOrderType::AimGrenade, FIntPoint::ZeroValue, nullptr, 1, Point);
+	}
+	FIntPoint Cell;
+	if (!Grid || Point.ContainsNaN() || !Grid->WorldToCell(Point, Cell))
+	{
+		return false;
+	}
+	// Same gates as a throw (GDD §7, §10.7): no turning while stunned, injured, dragging or deployment-locked.
+	if (!CanAct() || bInjured || IsDragging() || IsDeploymentLocked())
+	{
+		bGrenadeAim = false;
+		return false;
+	}
+	if (FVector::DistSquared2D(Point, GetActorLocation()) < 1.f)
+	{
+		return false; // Aiming at its own feet: keep the last direction.
+	}
+	GrenadeAimPoint = Point;
+	bGrenadeAim = true;
+	return true;
+}
+
+void ASoldier::StopGrenadeAim()
+{
+	if (!HasAuthority())
+	{
+		ForwardOrder(ESoldierOrderType::AimGrenade, FIntPoint::ZeroValue, nullptr, 0);
+		return;
+	}
+	if (!bGrenadeAim)
+	{
+		return;
+	}
+	bGrenadeAim = false;
+	// Like a throw: with no target and not walking, it keeps looking where it aimed.
+	const FVector ToPoint = GrenadeAimPoint - GetActorLocation();
+	if (!AttackTarget.IsValid() && !IsMoving() && !bDead && ToPoint.SizeSquared2D() >= 1.f)
+	{
+		DesiredYaw = ToPoint.Rotation().Yaw;
+		bHasFacingOrder = true;
+	}
+}
+
 bool ASoldier::FindGrenadeStepBackCell(FIntPoint From, bool bHasPrevious, FIntPoint Previous, FIntPoint Target, FIntPoint& OutCell) const
 {
 	if (!Grid)
@@ -1909,6 +1956,16 @@ void ASoldier::ExecuteOrder(const FSoldierOrder& Order)
 	case ESoldierOrderType::Medkit:       OrderUseMedkit(Other); break;
 	case ESoldierOrderType::CancelMedkit: CancelMedkit(); break;
 	case ESoldierOrderType::CancelBuild:  CancelBuild(); break;
+	case ESoldierOrderType::AimGrenade:
+		if (Order.Param != 0)
+		{
+			AimGrenadeAt(Order.Point);
+		}
+		else
+		{
+			StopGrenadeAim();
+		}
+		break;
 	}
 	ForceNetUpdate(); // Let the player see the result without waiting for the next regular update.
 }
@@ -1962,7 +2019,7 @@ void ASoldier::UpdateMovement(float DeltaSeconds)
 	// A dragged soldier is pulled along without turning; it moves at its dragger's pace.
 	const ASoldier* Dragger = DraggedBy.Get();
 	// A soldier with a facing order (or mid-throw) keeps looking that way as it walks; UpdateFacing turns it.
-	if (Distance > KINDA_SMALL_NUMBER && !Dragger && !bDead && !bHasFacingOrder && !IsThrowingGrenade())
+	if (Distance > KINDA_SMALL_NUMBER && !Dragger && !bDead && !bHasFacingOrder && !bGrenadeAim && !IsThrowingGrenade())
 	{
 		const FRotator Desired = Delta.Rotation();
 		SetActorRotation(FMath::RInterpConstantTo(GetActorRotation(), Desired, DeltaSeconds, TurnSpeed));
@@ -2002,13 +2059,24 @@ void ASoldier::UpdateFacing(float DeltaSeconds)
 		return; // Pulled along without turning.
 	}
 
-	// Priority: the grenade throw in progress, then the attack target (once standing still), then the facing
-	// order. With none of them a walking soldier faces the way it walks (UpdateMovement).
+	// A grenade aim (Alt held) ends once the soldier can no longer turn for it (stunned, injured, dragging).
+	if (bGrenadeAim && (!CanAct() || bInjured || IsDragging()))
+	{
+		bGrenadeAim = false;
+	}
+
+	// Priority: the grenade throw in progress, then the grenade aim (Alt held), then the attack target (once
+	// standing still), then the facing order. With none of them a walking soldier faces the way it walks
+	// (UpdateMovement).
 	float TargetYaw;
 	const ASoldier* Target = AttackTarget.Get();
 	if (IsBusyThrowing() && Grid && PendingGrenadeCell != CurrentCell)
 	{
 		TargetYaw = (PendingGrenadeTarget - GetActorLocation()).Rotation().Yaw;
+	}
+	else if (bGrenadeAim && FVector::DistSquared2D(GrenadeAimPoint, GetActorLocation()) >= 1.f)
+	{
+		TargetYaw = (GrenadeAimPoint - GetActorLocation()).Rotation().Yaw;
 	}
 	else if (Target && !bStepping)
 	{
@@ -2037,6 +2105,10 @@ float ASoldier::GetIntendedYaw() const
 	if (IsBusyThrowing() && Grid && PendingGrenadeCell != CurrentCell)
 	{
 		return (PendingGrenadeTarget - GetActorLocation()).Rotation().Yaw;
+	}
+	if (bGrenadeAim && FVector::DistSquared2D(GrenadeAimPoint, GetActorLocation()) >= 1.f)
+	{
+		return (GrenadeAimPoint - GetActorLocation()).Rotation().Yaw;
 	}
 	if (Target && !bStepping)
 	{

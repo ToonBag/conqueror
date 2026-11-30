@@ -84,6 +84,7 @@ bool ASoldier::DebugTeleportTo(FIntPoint Cell)
 	CancelBuild();
 	ClearAttack();
 	bHasFacingOrder = false;
+	bGrenadeAim = false;
 	CancelGrenadeThrow();
 	CurrentCell = Cell;
 	bHasPreviousCell = false; // Teleported: no cell to step back to.
