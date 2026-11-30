@@ -59,6 +59,10 @@ if ($Cfg.updateUrl) {
         Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
         $Cfg = Get-Content (Join-Path $GameDir "Playtest.json") -Raw | ConvertFrom-Json
         Write-Host "Updated to $($Cfg.build)." -ForegroundColor Green
+        # This script is the old build's: hand over to the new build's Play.ps1, which may start the game differently
+        # (it finds itself up to date and goes straight to starting the game).
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $GameDir "Play.ps1")
+        exit $LASTEXITCODE
     }
     if ($latest -and $latest.host) { $Cfg.host = $latest.host }
     if ($latest -and $latest.PSObject.Properties["lobbyPort"]) { $Cfg | Add-Member -NotePropertyName lobbyPort -NotePropertyValue $latest.lobbyPort -Force }
