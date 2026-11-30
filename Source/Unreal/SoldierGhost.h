@@ -27,8 +27,10 @@ public:
 	bool CopyFrom(const ASoldier& Source, UMaterialInterface* Material, const FLinearColor& Color, float Opacity, float HoldTime, float FadeTime);
 
 	/** Seconds since the ghost appeared (for tests and logs). */
+	UFUNCTION(BlueprintPure, Category = "Ghost")
 	float GetAge() const { return Age; }
 	/** Current opacity, 0..Opacity. */
+	UFUNCTION(BlueprintPure, Category = "Ghost")
 	float GetCurrentOpacity() const { return CurrentOpacity; }
 
 	virtual void Tick(float DeltaSeconds) override;
