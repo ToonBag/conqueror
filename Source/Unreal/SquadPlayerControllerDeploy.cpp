@@ -85,3 +85,74 @@ FString ASquadPlayerController::GetSupplySummary() const
 	return FString::Printf(TEXT("open=%d pool=%s stash=%s fits=%d"), Plan->IsSupplyOpen() ? 1 : 0, *Join(Plan->GetSupplyPool()),
 		Mine ? *Join(Mine->Stash) : TEXT("-"), Plan->GetSupplyFits().Num());
 }
+
+// ------------------------------------------------------------------------------------------------ Queued moves out of the DZ
+
+const FDeployMove* ASquadPlayerController::FindDeployMove(const ASoldier* Soldier) const
+{
+	return Soldier ? DeployMoves.FindByPredicate([Soldier](const FDeployMove& M) { return M.Soldier == Soldier; }) : nullptr;
+}
+
+void ASquadPlayerController::SetDeployMove(ASoldier* Soldier, FIntPoint Cell, TArray<FIntPoint>&& Path)
+{
+	if (!HasAuthority() || !Soldier)
+	{
+		return;
+	}
+	FDeployMove* Move = const_cast<FDeployMove*>(FindDeployMove(Soldier));
+	if (!Move)
+	{
+		Move = &DeployMoves.AddDefaulted_GetRef();
+		Move->Soldier = Soldier;
+	}
+	Move->Cell = Cell;
+	Move->Path = MoveTemp(Path);
+	ForceNetUpdate();
+}
+
+void ASquadPlayerController::ClearDeployMove(const ASoldier* Soldier)
+{
+	if (HasAuthority() && DeployMoves.RemoveAll([Soldier](const FDeployMove& M) { return M.Soldier == Soldier || !M.Soldier; }) > 0)
+	{
+		ForceNetUpdate();
+	}
+}
+
+void ASquadPlayerController::LaunchDeployMoves()
+{
+	if (!HasAuthority() || DeployMoves.IsEmpty())
+	{
+		return;
+	}
+	const TArray<FDeployMove> Moves = MoveTemp(DeployMoves);
+	DeployMoves.Reset();
+	ForceNetUpdate();
+
+	// One group order (GDD §4.3): each soldier's cohesion is checked against where its mates are heading.
+	TMap<const ASoldier*, FIntPoint> Plan;
+	for (const FDeployMove& Move : Moves)
+	{
+		if (Move.Soldier && !Move.Soldier->IsDead())
+		{
+			Plan.Add(Move.Soldier, Move.Cell);
+		}
+	}
+	int32 Started = 0;
+	for (const TPair<const ASoldier*, FIntPoint>& Pair : Plan)
+	{
+		ASoldier* Soldier = const_cast<ASoldier*>(Pair.Key);
+		Started += Soldier->MoveToCellInGroup(Pair.Value, Plan.Num() > 1 ? Plan : TMap<const ASoldier*, FIntPoint>()) ? 1 : 0;
+	}
+	UE_LOG(LogTemp, Log, TEXT("Deploy moves: %d of %d soldiers of squad %d set off out of the DZ."), Started, Plan.Num(), PlayerSquadId);
+}
+
+FString ASquadPlayerController::GetDeployMoveSummary() const
+{
+	FString Out;
+	for (const FDeployMove& Move : DeployMoves)
+	{
+		Out += FString::Printf(TEXT("%s%d:(%d,%d)/%d"), Out.IsEmpty() ? TEXT("") : TEXT(" "),
+			Move.Soldier ? Move.Soldier->GetSquadNumber() : 0, Move.Cell.X, Move.Cell.Y, Move.Path.Num());
+	}
+	return Out.IsEmpty() ? TEXT("none") : Out;
+}

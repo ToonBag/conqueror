@@ -18,6 +18,18 @@ class ASquadHUD;
 class ASquadPlayerState;
 class ATacticalPlan;
 
+/** GDD §10.7: a move ordered during pre-deployment to a cell outside the DZ, started when the match begins. */
+USTRUCT()
+struct FDeployMove
+{
+	GENERATED_BODY()
+
+	UPROPERTY() TObjectPtr<ASoldier> Soldier;
+	UPROPERTY() FIntPoint Cell = FIntPoint::ZeroValue;
+	/** Planned when the order was given, for the ghost route the player sees (the real one is planned at the start). */
+	UPROPERTY() TArray<FIntPoint> Path;
+};
+
 /**
  * Controls the squad (GDD §13).
  *   1-4 / Left click soldier     - select that soldier       ` (backtick) - select all
@@ -356,6 +368,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Squad|Deployment")
 	void SetDeployReady(bool bReady) { CallServer([=, this]() { ServerSetDeployReady(bReady); }); }
 
+	/** GDD §10.7: the squad's queued moves out of the DZ (server; replicated to this player only). */
+	const TArray<FDeployMove>& GetDeployMoves() const { return DeployMoves; }
+	const FDeployMove* FindDeployMove(const ASoldier* Soldier) const;
+	/** Server: hold (replacing any earlier one) or drop a soldier's queued move. */
+	void SetDeployMove(ASoldier* Soldier, FIntPoint Cell, TArray<FIntPoint>&& Path);
+	void ClearDeployMove(const ASoldier* Soldier);
+	/** Server, when the match begins: every soldier with a queued move sets off for it, as one group order. */
+	void LaunchDeployMoves();
+
+	/** Tests: "1:(10,30) 3:(12,31)", squad number and cell of each queued move as this machine sees them. */
+	UFUNCTION(BlueprintPure, Category = "Squad|Deployment")
+	FString GetDeployMoveSummary() const;
+
 	UFUNCTION(Server, Reliable)
 	void ServerAssignSupply(ESupplyItem Item, int32 SquadId, int32 Delta);
 
@@ -488,6 +513,10 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	/** GDD §10.7: queued moves out of the DZ (a player controller only replicates to its own player). */
+	UPROPERTY(Replicated)
+	TArray<FDeployMove> DeployMoves;
+
 	/** The camera has been put over this player's squad (PlayerTick, once the team is known). */
 	bool bCameraOnOwnSquad = false;
 

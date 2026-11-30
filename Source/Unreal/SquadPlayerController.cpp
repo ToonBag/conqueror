@@ -421,6 +421,7 @@ void ASquadPlayerController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ASquadPlayerController, PlayerTeam);
 	DOREPLIFETIME(ASquadPlayerController, PlayerSquadId);
+	DOREPLIFETIME_CONDITION(ASquadPlayerController, DeployMoves, COND_OwnerOnly);
 }
 
 void ASquadPlayerController::AssignTeam(ESquadTeam Team, int32 SquadId)

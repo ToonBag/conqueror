@@ -3,6 +3,9 @@
 #include "Soldier.h"
 
 #include "DeploymentZone.h"
+#include "GridManager.h"
+#include "SquadPlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "SquadGameState.h"
 #include "LootSystem.h"
 #include "WeaponData.h"
@@ -36,4 +39,80 @@ void ASoldier::AddBuildable(EBuildableKind Kind, int32 Count)
 	{
 		BuildableCounts.FindOrAdd(Kind) += Count;
 	}
+}
+
+// ------------------------------------------------------------------------------------------------ Queued moves out of the DZ
+
+ASquadPlayerController* ASoldier::GetDeployMoveHolder() const
+{
+	ASquadPlayerController* PC = nullptr;
+	if (HasAuthority())
+	{
+		const APlayerState* Player = GetOwningPlayer();
+		PC = Player ? Cast<ASquadPlayerController>(Player->GetOwner()) : nullptr;
+	}
+	else if (const UWorld* World = GetWorld())
+	{
+		PC = Cast<ASquadPlayerController>(World->GetFirstPlayerController());
+	}
+	return PC && PC->IsOwnSquad(this) ? PC : nullptr;
+}
+
+bool ASoldier::GetPendingDeployMove(FIntPoint& OutCell) const
+{
+	const ASquadPlayerController* PC = GetDeployMoveHolder();
+	const FDeployMove* Move = PC ? PC->FindDeployMove(this) : nullptr;
+	if (Move)
+	{
+		OutCell = Move->Cell;
+	}
+	return Move != nullptr;
+}
+
+bool ASoldier::QueueDeployMove(FIntPoint Goal, const TMap<const ASoldier*, FIntPoint>& GroupPlan)
+{
+	check(HasAuthority());
+	ASquadPlayerController* PC = GetDeployMoveHolder();
+	if (!PC || !Grid)
+	{
+		ShowMessage(TEXT("DZ LOCKED")); // Bot squads have no one to queue for; they wait in the DZ (GDD §10.7).
+		return false;
+	}
+	// Cohesion (GDD §4.3) against where the mates will be heading at the start: their own queued moves, or the
+	// cells this group order sends them to.
+	TMap<const ASoldier*, FIntPoint> Plan;
+	for (const FDeployMove& Move : PC->GetDeployMoves())
+	{
+		if (Move.Soldier && Move.Soldier != this)
+		{
+			Plan.Add(Move.Soldier, Move.Cell);
+		}
+	}
+	Plan.Append(GroupPlan);
+	const FIntPoint From = bStepping ? StepCell : CurrentCell;
+	TArray<FIntPoint> NewPath;
+	if (!IsCohesiveDestination(Goal, &Plan))
+	{
+		FIntPoint Clamped;
+		if (!FindCohesiveDestination(Goal, &Plan, Clamped, NewPath) || IsCellAllowedNow(Clamped))
+		{
+			ShowMessage(TEXT("SQUAD LIMIT"));
+			return false; // Nothing outside the DZ is near enough to the squad.
+		}
+		ShowMessage(TEXT("SQUAD LIMIT"));
+		Goal = Clamped;
+	}
+	else if (!Grid->FindPath(From, Goal, this, NewPath))
+	{
+		ShowMessage(TEXT("NO PATH"));
+		return false;
+	}
+	// The newest order wins: a walk inside the DZ in progress stops; the soldier sets off from here at the start.
+	if (IsMoving())
+	{
+		StopAfterCurrentStep();
+	}
+	PC->SetDeployMove(this, Goal, MoveTemp(NewPath));
+	ShowMessage(TEXT("MOVES AT START"), 2.5f);
+	return true;
 }

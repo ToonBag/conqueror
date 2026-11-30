@@ -78,6 +78,7 @@ void ASquadHUD::DrawHUD()
 	}
 	UpdatePlanNotices(*PC);
 	DrawMovePaths(*PC); // Under the aim lines and panels.
+	DrawDeployMoves(*PC); // GDD §10.7: queued moves out of the DZ.
 	DrawAimLines(*PC); // Under the panels.
 	if (!PC->IsTacticalMapOpen())
 	{

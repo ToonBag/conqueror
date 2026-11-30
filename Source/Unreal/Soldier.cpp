@@ -521,11 +521,7 @@ bool ASoldier::MoveToCellInGroup(FIntPoint Goal, const TMap<const ASoldier*, FIn
 		{
 			return false;
 		}
-		if (!IsCellAllowedNow(Goal))
-		{
-			ShowMessage(TEXT("DZ LOCKED")); // GDD §10.7: pre-deployment keeps the squad in its DZ.
-			return false;
-		}
+		// GDD §10.7: a cell outside the DZ during pre-deployment is sent too; the server queues it for the start.
 		FSoldierOrder Order;
 		Order.Soldier = this;
 		Order.Type = GroupPlan.Num() > 0 ? ESoldierOrderType::MoveInGroup : ESoldierOrderType::Move;
@@ -536,7 +532,10 @@ bool ASoldier::MoveToCellInGroup(FIntPoint Goal, const TMap<const ASoldier*, FIn
 			Order.GroupCells.Add(Pair.Value);
 		}
 		PC->QueueSoldierOrder(Order);
-		ShowMoveMarker(Goal); // Shown at once; the server may still clamp the goal (GDD §4.3).
+		if (IsCellAllowedNow(Goal))
+		{
+			ShowMoveMarker(Goal); // Shown at once; the server may still clamp the goal (GDD §4.3).
+		}
 		return true;
 	}
 	if (!CanAct() || !Grid || !Grid->IsCellFreeAsDestination(Goal, this))
@@ -545,8 +544,7 @@ bool ASoldier::MoveToCellInGroup(FIntPoint Goal, const TMap<const ASoldier*, FIn
 	}
 	if (!IsCellAllowedNow(Goal))
 	{
-		ShowMessage(TEXT("DZ LOCKED")); // GDD §10.7
-		return false;
+		return QueueDeployMove(Goal, GroupPlan); // GDD §10.7: held until the match begins.
 	}
 	if (IsShocked())
 	{
@@ -585,6 +583,13 @@ bool ASoldier::MoveToCellInGroup(FIntPoint Goal, const TMap<const ASoldier*, FIn
 	Path = MoveTemp(NewPath);
 	DestinationCell = Goal;
 	ShowMoveMarker(Goal);
+	if (IsDeploymentLocked())
+	{
+		if (ASquadPlayerController* Holder = GetDeployMoveHolder())
+		{
+			Holder->ClearDeployMove(this); // A newer move inside the DZ replaces a queued one (GDD §10.7).
+		}
+	}
 	return true;
 }
 
@@ -791,7 +796,15 @@ bool ASoldier::OrderStop()
 {
 	if (!HasAuthority())
 	{
-		return CanAct() && IsMoving() && ForwardOrder(ESoldierOrderType::Stop);
+		return CanAct() && (IsMoving() || HasPendingDeployMove()) && ForwardOrder(ESoldierOrderType::Stop);
+	}
+	if (ASquadPlayerController* Holder = HasPendingDeployMove() ? GetDeployMoveHolder() : nullptr)
+	{
+		Holder->ClearDeployMove(this); // GDD §10.7: Stop also cancels a queued move out of the DZ.
+		if (!IsMoving())
+		{
+			return true;
+		}
 	}
 	if (!CanAct() || !IsMoving())
 	{

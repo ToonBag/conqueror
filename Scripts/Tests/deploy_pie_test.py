@@ -1,4 +1,4 @@
-"""Networked PIE test of pre-deployment (GDD 10.7): supply hand-out, fitting, DZ lock, READY and the hand-over.
+"""Networked PIE test of pre-deployment (GDD 10.7): supply hand-out, fitting, DZ lock, queued moves out of the DZ, READY and the hand-over.
 
 Runs in the full editor in Play As Client mode (dedicated server + 2 clients, the project's PIE default):
     UnrealEditor.exe Unreal.uproject -ExecCmds="py C:/Users/toony/Projects/Unreal/Scripts/Tests/deploy_pie_test.py"
@@ -59,10 +59,11 @@ def dump(st, label):
         if pc:
             line += " team=%s squad=%d %s" % (enum_name(pc.get_editor_property("player_team")),
                                               pc.get_editor_property("player_squad_id"), pc.get_supply_summary())
+            line += " deploy_moves=%s" % pc.get_deploy_move_summary()
         say(st, line)
         for s in squad_soldiers(w, team, squad):
             c = s.get_current_cell()
-            say(st, "    %s%d (%d,%d) %s %s" % (team[:2], s.get_squad_number(), c.x, c.y, s.get_kit_summary(), s.get_status_message()))
+            say(st, "    %s%d (%d,%d) moving=%s %s %s" % (team[:2], s.get_squad_number(), c.x, c.y, s.is_moving(), s.get_kit_summary(), s.get_status_message()))
     crates = [p for p in unreal.GameplayStatics.get_all_actors_of_class(server, unreal.LootPile) if p.get_editor_property("supply_crate")]
     say(st, "    supply crates on server: %d" % len(crates))
 
@@ -111,11 +112,21 @@ def step(st):
         c = sold[0].get_current_cell()
         target = unreal.IntPoint(c.x, c.y + 14 if st["team"] == "ALLIES" else c.y - 14)
         ok = sold[0].move_to_cell(target)
-        say(st, "client0: soldier 1 move (%d,%d)->(%d,%d) outside the DZ returned %s, status '%s'" % (
-            c.x, c.y, target.x, target.y, ok, sold[0].get_status_message()))
+        c2 = sold[1].get_current_cell()
+        target2 = unreal.IntPoint(c2.x, c2.y + 14 if st["team"] == "ALLIES" else c2.y - 14)
+        ok2 = sold[1].move_to_cell(target2)
+        st["start1"], st["target1"] = c, target
+        say(st, "client0: soldiers 1 and 2 ordered outside the DZ: 1 (%d,%d)->(%d,%d) %s, 2 (%d,%d)->(%d,%d) %s" % (
+            c.x, c.y, target.x, target.y, ok, c2.x, c2.y, target2.x, target2.y, ok2))
         st["step"], st["t"] = 4, now
     elif s == 4 and now - st["t"] > 3:
-        dump(st, "after DZ move attempt")
+        dump(st, "after queuing moves out of the DZ (expect deploy_moves 1 and 2 on client0, none on client1, nobody moving)")
+        sold = squad_soldiers(st["pc"].get_world(), st["team"], st["squad"])
+        ok = sold[1].order_stop()
+        say(st, "client0: Stop on soldier 2 (cancels its queued move) returned %s" % ok)
+        st["step"], st["t"] = 41, now
+    elif s == 41 and now - st["t"] > 3:
+        dump(st, "after Stop on soldier 2 (expect deploy_moves only 1 on client0)")
         _, clients = worlds()
         for c in clients:
             unreal.GameplayStatics.get_player_controller(c, 0).set_deploy_ready(True)
@@ -134,7 +145,15 @@ def step(st):
             say(st, "TIMEOUT waiting for combat")
             st["step"] = 99
     elif s == 7 and now - st["t"] > 2:
-        dump(st, "combat (stash auto-fitted, crate placed)")
+        dump(st, "combat (stash auto-fitted, crate placed; soldier 1 leaving the DZ, deploy_moves none)")
+        st["step"], st["t"] = 8, now
+    elif s == 8 and now - st["t"] > 4:
+        server, clients = worlds()
+        for tag, w in [("SERVER", server)] + [("CLIENT%d" % i, c) for i, c in enumerate(clients)]:
+            s1 = squad_soldiers(w, st["team"], st["squad"])[0]
+            c, a, t = s1.get_current_cell(), st["start1"], st["target1"]
+            say(st, "%s soldier 1 now (%d,%d), moved %d cells toward (%d,%d) from (%d,%d): %s" % (
+                tag, c.x, c.y, abs(c.y - a.y), t.x, t.y, a.x, a.y, "PASS" if abs(c.y - a.y) >= 3 else "FAIL"))
         st["step"] = 99
     elif s == 99:
         unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).editor_request_end_play()
