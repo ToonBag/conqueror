@@ -291,6 +291,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Soldier|Move Marker")
 	FLinearColor MoveMarkerColor = FLinearColor(1.f, 0.05f, 0.05f);
 
+	/** Colour of the squad-number chevrons on the destination square (GDD §13). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Soldier|Move Marker")
+	FLinearColor MoveChevronColor = FLinearColor(0.95f, 0.93f, 0.86f);
+
 	/** Move marker flashes per second. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Soldier|Move Marker", meta = (ClampMin = "0.1"))
 	float MoveMarkerFlashRate = 1.5f;
@@ -303,9 +307,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Soldier", meta = (ClampMin = "1"))
 	float TurnSpeed = 720.f;
 
-	/** Number shown above the soldier and on its move marker (1-4). */
+	/** Squad number (1-4): the selection hotkey, and the count of pips over the soldier and on its move marker (GDD §13). */
 	UFUNCTION(BlueprintPure, Category = "Soldier")
 	int32 GetSquadNumber() const { return SquadIndex + 1; }
+
+	/** Height above the actor's location just over the head for the current posture (where the label stack starts). */
+	float GetLabelBaseHeight() const { return LabelBaseHeight; }
 
 	const UWeaponData* GetWeaponData() const;
 	const USoldierData* GetSoldierData() const;
@@ -994,6 +1001,15 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Soldier|Move Marker")
 	TObjectPtr<UStaticMeshComponent> MoveMarker;
 
+	/** GDD §13: the soldier's squad number as 1-4 chevrons lying on the destination square, pointing down the screen. */
+	UPROPERTY(VisibleAnywhere, Category = "Soldier|Move Marker")
+	TObjectPtr<class UInstancedStaticMeshComponent> MoveChevrons;
+
+	/** Rebuilds the floor chevrons on the destination cell. */
+	void BuildMoveChevrons(const FVector& CellCenter);
+	/** Turns the floor chevrons to point down the screen (towards the camera), like the ones over the head. */
+	void FaceMoveChevronsToCamera();
+
 	/** Unused and always hidden (the destination cell carries no number); kept so saved levels load cleanly. */
 	UPROPERTY(VisibleAnywhere, Category = "Soldier|Move Marker")
 	TObjectPtr<UTextRenderComponent> MoveMarkerLabel;
@@ -1211,8 +1227,15 @@ private:
 	float LabelBaseHeight = 0.f;
 	/** The move marker is up (blinking) until the soldier arrives or the order is cancelled. */
 	bool bMoveMarkerShown = false;
+	/** The soldier has started on the marked move (a client sees that only after the order's round trip). */
+	bool bMoveMarkerSawMove = false;
+	/** Seconds a marker waits for its move to start before it is taken as refused and hidden. */
+	static constexpr float MoveMarkerOrderGrace = 1.5f;
 	/** Status line height above the label base while the hold-fire tag sits under it. */
 	static constexpr float HoldFireStatusOffset = 66.f;
+	/** Extra height (cm) of the status line and hold-fire tag over the player's own soldiers, clear of the rank chevrons. */
+	static constexpr float RankMarkLift = 50.f;
+	float GetRankMarkLift() const;
 	float AutoTargetScanRemaining = 0.f;
 	static constexpr float AutoTargetScanInterval = 0.25f;
 	/** An automatic target is only swapped for one at least this many percentage points easier to hit. */

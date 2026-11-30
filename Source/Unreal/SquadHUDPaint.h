@@ -26,6 +26,8 @@ struct FSquadHUDPainter
 	void Glass(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Outline, float Chamfer, bool bAccentTop = false, int32 LayerOffset = 0) const;
 	/** Glass panel with the cut-corner size for its height. */
 	void Panel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Outline, float Thickness = 1.f, int32 LayerOffset = 0) const;
+	/** Count stacked chevrons pointing down (the squad rank marks, GDD §13), centred on CentreX, top at Y. */
+	void Chevrons(int32 Count, float CentreX, float Y, float HalfWidth, float Thickness, const FLinearColor& Color, int32 LayerOffset = 2) const;
 	/** Outline only. */
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness, int32 LayerOffset = 1) const;
 	FVector2D Measure(const FString& Str, const FSlateFontInfo& Font) const;

@@ -262,6 +262,15 @@ private:
 	void DrawInjuryMarkers(ASquadPlayerController& PC);
 
 	/**
+	 * GDD §13: the squad number as 1-4 rank chevrons over each of the player's own living soldiers, so the player
+	 * can tell which soldier is which. (Move destinations carry the same count as chevrons on the floor.)
+	 */
+	void DrawSquadRanks(ASquadPlayerController& PC);
+
+	/** Count stacked, dark-outlined chevrons (pointing down) centred on Centre; HalfWidth is one chevron's half width. */
+	void DrawRankChevrons(const FVector2D& Centre, int32 Count, float HalfWidth, const FLinearColor& Color);
+
+	/**
 	 * GDD §4.3 / §13: a faint outline round the cells the selection can be sent to without hitting the squad
 	 * cohesion limit (for a group: where its lead soldier can go with the formation kept). Hidden when nothing
 	 * limits the move (the whole living squad is selected).

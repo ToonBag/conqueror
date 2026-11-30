@@ -610,3 +610,87 @@ void ASquadHUD::DrawInjuryMarkers(ASquadPlayerController& PC)
 		}
 	}
 }
+
+// ------------------------------------------------------------------------------------------------ Rank chevrons
+
+namespace
+{
+	/** A straight stroke as two triangles, overshooting each end by half its width so joined strokes meet cleanly. */
+	void AddStroke(TArray<FCanvasUVTri>& Tris, FVector2D A, FVector2D B, float Thickness, const FLinearColor& Color)
+	{
+		FVector2D Dir = B - A;
+		if (!Dir.Normalize())
+		{
+			return;
+		}
+		A -= Dir * Thickness * 0.5f;
+		B += Dir * Thickness * 0.5f;
+		const FVector2D Side(-Dir.Y * Thickness * 0.5f, Dir.X * Thickness * 0.5f);
+		SquadHUDDraw::AddTri(Tris, A + Side, B + Side, B - Side, Color);
+		SquadHUDDraw::AddTri(Tris, A + Side, B - Side, A - Side, Color);
+	}
+}
+
+void ASquadHUD::DrawRankChevrons(const FVector2D& Centre, int32 Count, float HalfWidth, const FLinearColor& Color)
+{
+	Count = FMath::Clamp(Count, 1, 4);
+	// Whole pixels throughout, so the strokes land on the same pixel grid every frame and stay crisp.
+	HalfWidth = FMath::RoundToFloat(HalfWidth);
+	const float Drop = FMath::RoundToFloat(HalfWidth * 0.625f);   // Arm rise from the tip to its outer end.
+	const float Thick = FMath::Max(2.f, FMath::RoundToFloat(HalfWidth * 0.3f));
+	const float Outline = Thick + 2.f * FMath::Max(1.f, FMath::RoundToFloat(HalfWidth * 0.16f));
+	// Between stacked chevrons: wide enough for a dark line between two white strokes, or a stack blurs into a blob.
+	const float Step = FMath::Max(Drop, Thick + 3.f);
+	const float Height = Drop + (Count - 1) * Step;
+	const float BottomTip = FMath::RoundToFloat(Centre.Y + Height * 0.5f);
+
+	TArray<FCanvasUVTri> Tris;
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		// Dark outline under all of them first, so the stack reads on pale ground and on trees alike.
+		const FLinearColor C = Pass == 0 ? FLinearColor(0.07f, 0.08f, 0.06f, 0.9f) : Color;
+		const float T = Pass == 0 ? Outline : Thick;
+		for (int32 I = 0; I < Count; ++I)
+		{
+			// Point down, stacked upward from the lowest, like the stripes on a sleeve.
+			const FVector2D Tip(FMath::RoundToFloat(Centre.X), BottomTip - I * Step);
+			AddStroke(Tris, Tip + FVector2D(-HalfWidth, -Drop), Tip, T, C);
+			AddStroke(Tris, Tip + FVector2D(HalfWidth, -Drop), Tip, T, C);
+		}
+	}
+	FCanvasTriangleItem Item(Tris, Canvas->DefaultTexture->GetResource());
+	Canvas->DrawItem(Item);
+}
+
+void ASquadHUD::DrawSquadRanks(ASquadPlayerController& PC)
+{
+	if (!Canvas || IsRunningDedicatedServer())
+	{
+		return;
+	}
+	const float S = LastScale;
+
+	// Own squad only: the numbers are the player's selection keys (GDD §13), meaningless on anyone else's soldiers.
+	// (The chevrons on move destinations are meshes on the floor, ASoldier::UpdateMoveMarker.)
+	for (const ASoldier* Soldier : PC.GetSquad())
+	{
+		if (!Soldier || Soldier->IsDead())
+		{
+			continue;
+		}
+		// Stacked up from just over the head, about as wide as the head, under the status line (which is lifted for
+		// own soldiers to make room, ASoldier::GetRankMarkLift). Selected soldiers' chevrons are gold, like the
+		// border of their squad-bar card.
+		// The label base sits under the top of the soldier model's helmet as seen from the steep camera: start higher.
+		const FVector HeadP = Canvas->Project(Soldier->GetActorLocation() + FVector(0.f, 0.f, Soldier->GetLabelBaseHeight() + 25.f), true);
+		if (HeadP.Z <= 0.f)
+		{
+			continue;
+		}
+		const float HalfWidth = 8.f * S;
+		const int32 Count = FMath::Clamp(Soldier->GetSquadNumber(), 1, 4);
+		const float StackH = FMath::RoundToFloat(HalfWidth * 0.625f) * Count; // Drop + (Count - 1) * Step, near enough.
+		DrawRankChevrons(FVector2D(HeadP.X, HeadP.Y - 4.f * S - StackH * 0.5f), Count, HalfWidth,
+			Soldier->IsSelected() ? SquadUI::Accent : SquadUI::TextHi);
+	}
+}

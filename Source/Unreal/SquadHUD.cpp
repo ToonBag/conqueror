@@ -87,6 +87,7 @@ void ASquadHUD::DrawHUD()
 		DrawBattlefieldOverlays(*PC); // Move range, cover preview, cover vision cones: under the plan marks.
 		DrawWorldPlan(*PC); // GDD §13.2: plan marks and pings on the battlefield, under the panels.
 		DrawBuildOverlays(*PC); // GDD §13.3: placement progress over soldiers.
+		DrawSquadRanks(*PC); // GDD §13: which soldier is 1-4 (rank chevrons over its head).
 		DrawInjuryMarkers(*PC); // GDD §13.4: medical cross and bleed-out timer over injured friendlies.
 		DrawSelectionBox(*PC);
 	}

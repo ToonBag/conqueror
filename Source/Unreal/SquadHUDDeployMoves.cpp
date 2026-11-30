@@ -6,6 +6,9 @@
 #include "SquadPlayerController.h"
 #include "Soldier.h"
 #include "GridManager.h"
+#include "SquadUIStyle.h"
+#include "SquadRankMarks.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -23,8 +26,8 @@ void ASquadHUD::DrawDeployMoves(ASquadPlayerController& PC)
 	const float Time = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.f;
 	// Pale and still (no flowing dashes, no blinking square): planned, not happening yet.
 	const FLinearColor GhostColor(0.85f, 0.9f, 1.f, 1.f);
-	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
 	TArray<FVector2D> Screen;
+	const float CamYaw = PC.PlayerCameraManager ? PC.PlayerCameraManager->GetCameraRotation().Yaw : 0.f;
 
 	for (const FDeployMove& Move : PC.GetDeployMoves())
 	{
@@ -85,7 +88,7 @@ void ASquadHUD::DrawDeployMoves(ASquadPlayerController& PC)
 			Travelled += Length;
 		}
 
-		// Destination: an outlined ground square with the soldier's number, gently pulsing.
+		// Destination: an outlined ground square with the soldier's rank chevrons, gently pulsing.
 		const FVector Centre = Grid->CellToWorld(Move.Cell) + FVector(0.f, 0.f, 3.f);
 		const float Half = 40.f * (0.9f + 0.1f * FMath::Sin(Time * 3.f));
 		FVector2D Corners[4];
@@ -106,8 +109,23 @@ void ASquadHUD::DrawDeployMoves(ASquadPlayerController& PC)
 				DrawLine(A.X, A.Y, B.X, B.Y, Color, Thickness);
 			}
 		}
-		const FVector2D Tip = Screen.Last();
-		DrawText(FString::Printf(TEXT("%d"), Soldier->GetSquadNumber()), WithAlpha(GhostColor, FMath::Min(1.f, Alpha + 0.2f)),
-			Tip.X + 6.f * S, Tip.Y - 18.f * S, Font, 1.1f * S);
+		// The soldier's rank chevrons lying on the square, pointing down the screen (towards the camera) like the ones
+		// over its head (GDD §13), as on a live move's destination (where they are meshes), faded like the plan.
+		const float Yaw = FMath::DegreesToRadians(CamYaw + 180.f);
+		const FVector2D Fwd(FMath::Cos(Yaw), FMath::Sin(Yaw)), Side(-Fwd.Y, Fwd.X);
+		TArray<TPair<FVector2D, FVector2D>> Arms;
+		SquadRankMarks::GetFloorChevronArms(Soldier->GetSquadNumber(), Arms);
+		const float CellScale = Grid->CellSize / 100.f;
+		const FLinearColor ArmColor = WithAlpha(Soldier->IsSelected() ? SquadUI::Accent : GhostColor, FMath::Min(1.f, Alpha + 0.2f));
+		for (const TPair<FVector2D, FVector2D>& Arm : Arms)
+		{
+			const FVector2D A = Arm.Key * CellScale, B = Arm.Value * CellScale;
+			const FVector PA = Canvas->Project(Centre + FVector(Fwd * A.X + Side * A.Y, 0.f), true);
+			const FVector PB = Canvas->Project(Centre + FVector(Fwd * B.X + Side * B.Y, 0.f), true);
+			if (PA.Z > 0.f && PB.Z > 0.f)
+			{
+				DrawLine(PA.X, PA.Y, PB.X, PB.Y, ArmColor, 2.5f * S);
+			}
+		}
 	}
 }

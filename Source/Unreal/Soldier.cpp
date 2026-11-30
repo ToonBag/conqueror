@@ -30,6 +30,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "SquadRankMarks.h"
 
 namespace
 {
@@ -342,7 +344,19 @@ ASoldier::ASoldier()
 	MoveMarker->SetVisibility(false);
 	SetupDecorPart(MoveMarker);
 
-	MoveMarkerLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("MoveMarkerLabel"));
+	// GDD §13: the squad number as chevrons painted flat on the destination square (instances rebuilt per order).
+	MoveChevrons = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("MoveChevrons"));
+	MoveChevrons->SetupAttachment(RootComponent);
+	MoveChevrons->SetUsingAbsoluteLocation(true);
+	MoveChevrons->SetUsingAbsoluteRotation(true);
+	MoveChevrons->SetUsingAbsoluteScale(true);
+	MoveChevrons->SetStaticMesh(PlaneMesh.Object);
+	MoveChevrons->SetMaterial(0, ShapeMaterial.Object);
+	MoveChevrons->SetCastShadow(false);
+	MoveChevrons->SetVisibility(false);
+	SetupDecorPart(MoveChevrons);
+
+	MoveMarkerLabel =CreateDefaultSubobject<UTextRenderComponent>(TEXT("MoveMarkerLabel"));
 	MoveMarkerLabel->SetupAttachment(RootComponent);
 	MoveMarkerLabel->SetUsingAbsoluteLocation(true);
 	MoveMarkerLabel->SetUsingAbsoluteRotation(true);
@@ -426,6 +440,7 @@ void ASoldier::OnConstruction(const FTransform& Transform)
 	SetPartColor(Visor, this, FLinearColor(0.02f, 0.02f, 0.02f));
 	SetPartColor(SelectionRing, this, FLinearColor(0.1f, 1.f, 0.2f));
 	SetPartColor(MoveMarker, this, MoveMarkerColor);
+	SetPartColor(MoveChevrons, this, MoveChevronColor);
 	SetPartColor(Tracer, this, FLinearColor(1.f, 0.85f, 0.3f));
 
 	UpdateModel();
@@ -1370,6 +1385,7 @@ void ASoldier::ApplyDeathVisuals()
 {
 	SetSelected(false);
 	MoveMarker->SetVisibility(false);
+	MoveChevrons->SetVisibility(false);
 	bMoveMarkerShown = false;
 	Tracer->SetVisibility(false);
 	if (HasLabels())
@@ -3832,10 +3848,6 @@ void ASoldier::UpdateHoldFireLabel()
 		HoldFireLabel->SetVisibility(bShow);
 		HoldFireLabel->SetText(FText::FromString(HoldFireLabelText));
 		HoldFireLabel->SetWorldSize(HoldFireLabelSize);
-		if (!bShow)
-		{
-			StatusLabel->SetRelativeLocation(FVector(0.f, 0.f, LabelBaseHeight + 32.f));
-		}
 	}
 	if (bShow)
 	{
@@ -3844,9 +3856,20 @@ void ASoldier::UpdateHoldFireLabel()
 		// so world-Z gaps shrink on screen and the lines would overlap.
 		const FVector Up = HoldFireLabel->GetUpVector();
 		const FVector Base = GetActorLocation() + FVector(0.f, 0.f, LabelBaseHeight);
-		HoldFireLabel->SetWorldLocation(Base + Up * 30.f);
-		StatusLabel->SetWorldLocation(Base + Up * HoldFireStatusOffset);
+		HoldFireLabel->SetWorldLocation(Base + Up * (30.f + GetRankMarkLift()));
+		StatusLabel->SetWorldLocation(Base + Up * (HoldFireStatusOffset + GetRankMarkLift()));
 	}
+	else
+	{
+		// Every tick, not only on posture changes: ownership (and so the lift) can arrive after the first posture.
+		StatusLabel->SetRelativeLocation(FVector(0.f, 0.f, LabelBaseHeight + 32.f + GetRankMarkLift()));
+	}
+}
+
+float ASoldier::GetRankMarkLift() const
+{
+	// GDD §13: room under the status line for the rank chevrons the HUD draws over the player's own soldiers.
+	return IsOwnedByLocalPlayer() ? RankMarkLift : 0.f;
 }
 
 void ASoldier::ShowMessage(const FString& InMessage, float Seconds)
@@ -3977,7 +4000,46 @@ void ASoldier::ShowMoveMarker(FIntPoint Cell)
 	MoveMarker->SetWorldScale3D(FVector(Scale, Scale, 1.f));
 	MoveMarker->SetVisibility(true);
 	bMoveMarkerShown = true;
+	bMoveMarkerSawMove = false;
 	MoveMarkerTime = 0.f;
+
+	BuildMoveChevrons(CellCenter);
+}
+
+void ASoldier::BuildMoveChevrons(const FVector& CellCenter)
+{
+	// GDD §13: the squad number as 1-4 chevrons lying on the destination square. Real geometry on the floor (not
+	// HUD paint), so a soldier standing on the square covers them. Built round the component's origin with the
+	// tips along +X; FaceMoveChevronsToCamera turns the set so they point down the screen like the overhead ones.
+	using namespace SquadRankMarks;
+	const float CellScale = Grid ? Grid->CellSize / 100.f : 1.f;
+	MoveChevrons->ClearInstances();
+	MoveChevrons->SetWorldLocation(CellCenter + FVector(0.f, 0.f, 3.f)); // Over the square (+2).
+	TArray<TPair<FVector2D, FVector2D>> Arms;
+	GetFloorChevronArms(GetSquadNumber(), Arms);
+	const float Thick = FloorThickness * CellScale;
+	for (const TPair<FVector2D, FVector2D>& Arm : Arms)
+	{
+		const FVector2D A = Arm.Key * CellScale, B = Arm.Value * CellScale;
+		const FVector2D Mid = (A + B) * 0.5f;
+		const FVector2D Along = B - A;
+		// Plane mesh: 100x100 cm in X/Y facing up. Lengthened by the stroke width so the two arms meet at the tip.
+		MoveChevrons->AddInstance(FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)), 0.f),
+			FVector(Mid.X, Mid.Y, 0.f), FVector((Along.Size() + Thick) / 100.f, Thick / 100.f, 1.f)), false);
+	}
+	FaceMoveChevronsToCamera();
+	MoveChevrons->SetVisibility(true);
+}
+
+void ASoldier::FaceMoveChevronsToCamera()
+{
+	// Tips toward the camera = pointing down the screen, the same way as the chevrons over the soldier's head,
+	// whichever way the camera has been turned (Q/E).
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (PC && PC->PlayerCameraManager)
+	{
+		MoveChevrons->SetWorldRotation(FRotator(0.f, PC->PlayerCameraManager->GetCameraRotation().Yaw + 180.f, 0.f));
+	}
 }
 
 void ASoldier::GetRemainingRoute(TArray<FVector>& OutPoints) const
@@ -4005,13 +4067,21 @@ void ASoldier::UpdateMoveMarker(float DeltaSeconds)
 	{
 		return;
 	}
-	if (!IsMoving())
+	if (IsMoving())
 	{
-		// Arrived, or the order was cancelled.
+		bMoveMarkerSawMove = true;
+	}
+	else if (bMoveMarkerSawMove || MoveMarkerTime > MoveMarkerOrderGrace)
+	{
+		// Arrived, or the order was cancelled (or the server refused it). On a client the soldier only starts
+		// moving once the order has been to the server and back, so wait for that before treating "not moving"
+		// as "arrived": otherwise the marker vanished the frame after the click.
 		MoveMarker->SetVisibility(false);
+		MoveChevrons->SetVisibility(false);
 		bMoveMarkerShown = false;
 		return;
 	}
+	FaceMoveChevronsToCamera(); // The camera may have turned.
 	// The square blinks on/off until the soldier arrives.
 	MoveMarkerTime += DeltaSeconds;
 	MoveMarker->SetVisibility(FMath::Frac(MoveMarkerTime * MoveMarkerFlashRate) < 0.5f);

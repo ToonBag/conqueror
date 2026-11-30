@@ -205,13 +205,20 @@ void USquadHUDWidget::PaintCard(const FSquadHUDPainter& P, const ASoldier& Soldi
 
 	// ---- Header: number badge, weapon, health.
 	const float L = X + Pad;
-	// Number badge: outlined in the soldier's colour (it matches the number over its head), zero-padded.
+	// Number badge: outlined in the soldier's colour, zero-padded, with the soldier's rank chevrons beside it (the
+	// marks over its head and on its move destination, GDD §13), so the two can be matched at a glance.
 	const FLinearColor BadgeColor = bDead ? TextFaint : FMath::Lerp(Soldier.SoldierColor, FLinearColor::White, 0.25f);
 	P.Box(L, Y + 9.f, 26.f, 22.f, A(Soldier.SoldierColor, bDead ? 0.08f : 0.18f), 1);
 	P.Frame(L, Y + 9.f, 26.f, 22.f, BadgeColor, 1.f, 2);
 	P.TextCentred(FString::Printf(TEXT("%02d"), Soldier.GetSquadNumber()), Font(EFont::Numeric, 12), L + 13.f, Y + 11.f, BadgeColor);
+	{
+		const int32 Ranks = FMath::Clamp(Soldier.GetSquadNumber(), 1, 4);
+		const float HalfW = 5.5f, Thick = 1.8f;
+		const float StackH = HalfW * 0.6f + (Ranks - 1) * FMath::Max(HalfW * 0.62f, Thick + 2.f);
+		P.Chevrons(Ranks, L + 37.f, Y + 20.f - StackH * 0.5f, HalfW, Thick,bDead ? TextFaint : (bSelected ? Accent : TextHi));
+	}
 	const UWeaponData* Weapon = Soldier.GetWeaponData();
-	P.Text(SquadLoot::WeaponName(Weapon).ToUpper(), Font(EFont::Heading, 12), L + 32.f, Y + 11.f, bDead ? TextFaint : TextHi);
+	P.Text(SquadLoot::WeaponName(Weapon).ToUpper(), Font(EFont::Heading, 12), L + 47.f, Y + 11.f, bDead ? TextFaint : TextHi);
 	P.TextRight(HealthText, Label8, X + CardW - Pad, Y + 14.f, Health == ESoldierHealth::Active ? A(Good, 0.9f) : HealthColor);
 
 	if (bDead)

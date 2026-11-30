@@ -56,6 +56,19 @@ void FSquadHUDPainter::Panel(float X, float Y, float W, float H, const FLinearCo
 	Glass(X, Y, W, H, Fill, Outline, SquadUI::ChamferFor(H), false, LayerOffset);
 }
 
+void FSquadHUDPainter::Chevrons(int32 Count, float CentreX, float Y, float HalfWidth, float Thickness, const FLinearColor& Color, int32 LayerOffset) const
+{
+	Count = FMath::Clamp(Count, 1, 4);
+	const float Drop = HalfWidth * 0.6f, Step = FMath::Max(HalfWidth * 0.62f, Thickness + 2.f);
+	const float BottomTip = Y + Drop + (Count - 1) * Step;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const float TipY = BottomTip - I * Step;
+		TArray<FVector2f> Points = { FVector2f(CentreX - HalfWidth, TipY - Drop), FVector2f(CentreX, TipY), FVector2f(CentreX + HalfWidth, TipY - Drop) };
+		FSlateDrawElement::MakeLines(Out, Layer + LayerOffset, Geo.ToPaintGeometry(), Points, ESlateDrawEffect::None, Color, true, Thickness);
+	}
+}
+
 void FSquadHUDPainter::Frame(float X, float Y, float W, float H, const FLinearColor& Color, float T, int32 LayerOffset) const
 {
 	Box(X, Y, W, T, Color, LayerOffset);
